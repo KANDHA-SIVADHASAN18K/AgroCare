@@ -258,5 +258,57 @@
     "management": ["Confirm the fungal species before treatment.", "Use registered fungicides only in local expert plans.", "Correct soil and water stress to improve recovery."],
     "symptomTags": ["leaf spots", "leaf yellowing", "leaf drop"],
     "ipm": ["Improve site drainage and nutrition.", "Scout and remove only unsustainable diseased tissue.", "Confirm cause with a regional specialist."]
+  },
+  {
+    "id": "wheat-rust",
+    "name": "Wheat Rust",
+    "crop": "Wheat",
+    "category": "Fungal disease",
+    "symptoms": "Orange-brown powdery pustules appear on leaves or stems; stripe rust forms yellow-orange stripes along leaf veins.",
+    "causes": "Puccinia rust fungi spread by airborne spores. Susceptible varieties, suitable temperatures and dew or rain favor infection.",
+    "conditions": "Rust spores spread rapidly in humid, mild conditions and susceptible wheat varieties.",
+    "prevention": ["Choose resistant varieties recommended for the region.", "Remove volunteer wheat that can bridge seasons.", "Monitor local rust alerts before heading."],
+    "management": ["Scout both leaves and stems regularly.", "Seek local advice on timely registered management where warranted.", "Follow regional resistance and fungicide guidance."],
+    "symptomTags": ["rust pustules", "leaf spots", "yellow stripes"],
+    "ipm": ["Use resistant varieties and volunteer-wheat control.", "Scout and report unusual rust spread early.", "Use registered treatments only when local thresholds justify them."]
+  },
+  {
+    "id": "wheat-loose-smut",
+    "name": "Loose Smut",
+    "crop": "Wheat",
+    "category": "Fungal disease",
+    "symptoms": "Heads are replaced by dark masses of spores that disperse, leaving bare rachises; plants may look normal until heading.",
+    "causes": "Ustilago tritici infects flowers and grows inside the embryo of infected seed, spreading with saved seed.",
+    "conditions": "Seed infection and susceptible varieties favor symptoms at heading.",
+    "prevention": ["Plant certified disease-free seed and resistant cultivars.", "Use seed-health testing where available.", "Avoid saving visibly infected seed."],
+    "management": ["Remove diseased heads if practical.", "Use locally approved seed treatment guidance.", "Infected heads cannot be cured after emergence."],
+    "symptomTags": ["head damage", "black spores", "stunted heads"],
+    "ipm": ["Use clean certified seed and resistant cultivars.", "Sample suspect seed lots before planting.", "Follow locally approved seed treatments."]
+  },
+  {
+    "id": "wheat-powdery-mildew",
+    "name": "Powdery Mildew",
+    "crop": "Wheat",
+    "category": "Fungal disease",
+    "symptoms": "White powdery colonies develop on leaf surfaces and stems, later becoming grey with tiny dark structures.",
+    "causes": "Blumeria graminis f. sp. tritici spreads by airborne spores in dense susceptible crops.",
+    "conditions": "Mild temperatures, humid canopies and dense stands favor powdery mildew.",
+    "prevention": ["Use locally resistant cultivars.", "Avoid excessive nitrogen.", "Manage volunteer wheat and overcrowded canopies."],
+    "management": ["Scout lower and upper leaves.", "Base treatment on crop stage and local recommendations.", "Avoid unnecessary fungicide applications."],
+    "symptomTags": ["white growth", "leaf spots", "leaf yellowing"],
+    "ipm": ["Balance nitrogen and canopy density.", "Use resistant varieties and field scouting.", "Apply local fungicide guidance only where justified."]
+  },
+  {
+    "id": "wheat-aphid",
+    "name": "Aphid Infestation",
+    "crop": "Wheat",
+    "category": "Pest infestation",
+    "symptoms": "Small green or reddish aphids feed on leaves and ears; honeydew or shriveled grain may occur, and some species transmit viruses.",
+    "causes": "Several cereal aphid species colonize wheat; warm calm weather and excess nitrogen can favor populations.",
+    "conditions": "Warm, calm weather and dense, highly nitrogen-fed crops can encourage aphids.",
+    "prevention": ["Scout field margins and ears.", "Conserve natural enemies.", "Avoid excess nitrogen."],
+    "management": ["Use regional economic thresholds.", "Consider beneficial insects before treatment.", "Confirm virus risk with local extension services."],
+    "symptomTags": ["insects", "honeydew", "leaf damage"],
+    "ipm": ["Monitor aphids and natural enemies.", "Use regional thresholds before spraying.", "Protect predators and parasitoids."]
   }
 ]

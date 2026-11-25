@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#153d2a" />
-    <meta name="description" content="Explore practical crop disease and pest guidance with AgroCare. Learn symptoms, prevention and responsible management for healthier harvests." />
+    <meta name="theme-color" content="#405c47" />
+    <meta name="description" content="AgroCare helps farmers explore crop health guidance, disease detection availability and weather information." />
     <title>AgroCare — Healthy Crops, Better Harvests</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,7 +15,7 @@
   <body>
     <div id="app">
       <header class="site-header">
-        <a class="brand" href="#home" aria-label="AgroCare home">
+        <a class="brand" href="/" aria-label="AgroCare home">
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 40 40"><path d="M31.8 7.7C21.7 7.8 12.2 9.2 8.5 16.3c-2.2 4.3-.6 9.2 3.2 10.1 3.8 1 7-2 8.9-6.1 2.4-5.1 6.4-8.3 11.2-12.6Z"/><path d="M7.4 33c3.4-9.2 10.4-14.4 20.2-18.5"/></svg>
           </span>
@@ -25,33 +25,36 @@
           <span></span><span></span><span></span>
         </button>
         <nav class="main-nav" aria-label="Main navigation">
-          <a href="#dashboard" data-route="dashboard">Dashboard</a>
-          <a href="#home" data-route="home">Home</a>
-          <a href="#detect" data-route="detect">Detect Disease</a>
-          <a href="#library" data-route="library">Disease Library</a>
-          <a href="#history" data-route="history">History</a>
-          <a href="#about" data-route="about">About</a>
-          <label class="language-switch"><span class="sr-only">Language</span><select id="language-select" aria-label="Language"><option value="en">English</option><option value="ta">தமிழ்</option></select></label>
-          <a href="#detect" class="nav-cta">Get started <span aria-hidden="true">↗</span></a>
+          <a href="/" data-route="home">Home</a>
+          <a href="/about" data-route="about">About</a>
+          <a href="/services" data-route="services">Services</a>
+          <a href="/detect" data-route="detect">Crop Disease Detection</a>
+          <a href="/pest-detection" data-route="pest">Pest Detection</a>
+          <a href="/weather" data-route="weather">Weather</a>
+          <a href="/crop-guidance" data-route="guidance">Crop Guidance</a>
+          <a href="/contact" data-route="contact">Contact</a>
+          <label class="language-switch"><span class="sr-only">Language</span><select id="language-select" class="language-select" aria-label="Language"><option value="en">English</option><option value="ta">தமிழ்</option></select></label>
+          <div class="nav-account-links"><a href="/login">Login</a><a href="/register">Register</a></div>
+          <a href="/detect" class="nav-cta">Get started <span aria-hidden="true">↗</span></a>
         </nav>
       </header>
       <main id="main-content" tabindex="-1"></main>
       <footer class="site-footer">
         <div class="footer-top">
           <div class="footer-brand">
-            <a class="brand brand-light" href="#home">
+            <a class="brand brand-light" href="/">
               <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M31.8 7.7C21.7 7.8 12.2 9.2 8.5 16.3c-2.2 4.3-.6 9.2 3.2 10.1 3.8 1 7-2 8.9-6.1 2.4-5.1 6.4-8.3 11.2-12.6Z"/><path d="M7.4 33c3.4-9.2 10.4-14.4 20.2-18.5"/></svg></span>
               <span class="brand-copy"><strong>AgroCare</strong><small>Healthy Crops, Better Harvests.</small></span>
             </a>
             <p>Clear, practical crop health knowledge for every growing season.</p>
           </div>
           <div class="footer-links">
-            <div><h3>Explore</h3><a href="#home">Home</a><a href="#detect">Detect Disease</a><a href="#library">Disease Library</a></div>
-            <div><h3>Learn</h3><a href="#about">About AgroCare</a><a href="#library">Crop problems</a><a href="#detect">Symptom guidance</a></div>
+            <div><h3>Explore</h3><a href="/">Home</a><a href="/about">About</a><a href="/services">Services</a><a href="/detect">Crop disease detection</a><a href="/pest-detection">Pest detection · coming soon</a></div>
+            <div><h3>Learn & manage</h3><a href="/weather">Weather</a><a href="/crop-guidance">Crop guidance</a><a href="/history">Detection history</a><a href="/dashboard">Dashboard</a><a href="/contact">Contact</a><a href="/login">Login</a><a href="/register">Register</a></div>
           </div>
           <div class="footer-note"><span class="footer-leaf">✳</span><p>Good decisions start with good information. When in doubt, consult your local agricultural extension officer.</p></div>
         </div>
-        <div class="footer-bottom"><span>© <span id="year"></span> AgroCare. Built for healthier harvests.</span><span>Educational guidance · Not a substitute for local expert advice</span></div>
+        <div class="footer-bottom"><span>© <span id="year"></span> AgroCare · Problem Statement ID PSC26131</span><span>Educational guidance · Not a substitute for local expert advice</span><label class="footer-language">Language <select id="footer-language-select" class="language-select" aria-label="Footer language"><option value="en">English</option><option value="ta">தமிழ்</option></select></label></div>
       </footer>
       <button class="back-top" type="button" aria-label="Back to top" title="Back to top">↑</button>
       <div id="modal-root"></div>

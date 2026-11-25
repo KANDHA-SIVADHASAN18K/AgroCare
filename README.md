@@ -13,7 +13,7 @@ AgroCare is educational, not a confirmed field diagnosis. Similar symptoms can h
 - `database/agrocare.db` is the persistent SQLite catalogue; the crop and disease seed files are imported non-destructively at startup.
 - Existing disease rows are retained; initialization only creates missing tables and adds missing seed rows.
 - `backend/inference.py` loads a user-supplied PyTorch MobileNetV2 state dictionary only when configured.
-- The database currently contains **13 crop/group entries and 20 disease guides**. The pre-existing browser fallback contains 39 guides; it is not counted as database-backed disease data.
+- The database currently contains **14 crop/group entries and 24 disease guides**. The frontend now displays the Flask catalogue as its source of truth; older bundled guide records are not treated as supported crop or disease data.
 - Crop records use scientific names and common aliases where recorded, with botanical references to Kew Plants of the World Online (the pulses group cites FAO). The existing disease seed does not contain per-disease references; the API and UI disclose that gap instead of claiming verification.
 
 ## Crop and disease catalog import
@@ -219,9 +219,22 @@ database/
   schema.sql                     Reference schema
   import_data.py                 Validated JSON crop/disease importer
   seed/crops.json                Sourced crop names, taxonomy and aliases
+
   seed/diseases.json             Non-destructive initial disease catalogue
 frontend/
   index.html                     Single-page application shell
   src/main.js                    Routing, UI, bilingual controls and API calls
   src/styles/global.css          Responsive styling
 ```
+
+## Additional workflows and honest limitations
+
+- Dataset acquisition and validation: `scripts/download_datasets.py`, `scripts/validate_datasets.py`, `scripts/check_duplicates.py`, `scripts/prepare_datasets.py`
+- Reproducible disease training: `scripts/train_disease_model.py`
+- Independent-test evaluation: `scripts/evaluate_models.py`
+- Pest status: `GET /api/pests/status`; no pest model is configured.
+- Weather: `GET /api/weather/risk?latitude=<value>&longitude=<value>&crop=<name>` using Open-Meteo.
+- Weather risk is not calculated until crop-specific, source-verified thresholds are configured.
+- Authentication, expert validation and geospatial reporting schemas are prepared, but production authorization is not yet implemented.
+- The homepage is served at `/`; direct page routes include `/about`, `/services`, `/detect`, `/pest-detection`, `/weather`, `/crop-guidance`, `/history`, `/contact`, `/login`, `/register`, and `/dashboard`. Pest identification and account access are clearly marked unavailable until implemented.
+- See `docs/PROJECT_AUDIT.md`, `docs/DATASET_DOCUMENTATION.md`, `docs/MODEL_DOCUMENTATION.md`, and `docs/DEPLOYMENT.md`.

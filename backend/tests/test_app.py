@@ -73,8 +73,8 @@ class AgroCareApiTests(unittest.TestCase):
         response = self.client.get("/api/health")
         payload = response.get_json()
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(payload["database"]["disease_count"], 20)
-        self.assertEqual(payload["database"]["crop_count"], 13)
+        self.assertEqual(payload["database"]["disease_count"], 24)
+        self.assertEqual(payload["database"]["crop_count"], 14)
         self.assertEqual(payload["model"]["status"], "not_configured")
 
     def test_health_reports_database_connection_failure(self):
@@ -253,6 +253,47 @@ class AgroCareApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertEqual(response.get_json()["error"], "unsupported_crop")
 
+    def test_wheat_is_in_the_supported_crop_catalogue(self):
+        suggestions = self.client.get("/api/crops?q=whEAt")
+        self.assertEqual(suggestions.status_code, 200)
+        self.assertEqual(suggestions.get_json()["count"], 1)
+        self.assertEqual(suggestions.get_json()["crops"][0]["name"], "Wheat")
+        self.assertIn("Bread wheat", suggestions.get_json()["crops"][0]["aliases"])
+
+        response = self.post_image(crop="Wheat")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.get_json()["error"], "model_unavailable")
+        self.assertIn("model", response.get_json()["message"].lower())
+
+    def test_pest_status_is_explicitly_not_configured(self):
+        response = self.client.get("/api/pests/status")
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["status"], "not_configured")
+        self.assertIn("No trained pest model", payload["message"])
+
+    def test_weather_route_requires_valid_location_and_returns_no_fake_risk(self):
+        missing = self.client.get("/api/weather/risk")
+        invalid = self.client.get("/api/weather/risk?latitude=91&longitude=10")
+        self.assertEqual(missing.status_code, 400)
+        self.assertEqual(invalid.status_code, 400)
+
+        class WeatherResponse:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self):
+                return json.dumps({"current": {"temperature_2m": 28}}).encode("utf-8")
+
+        with patch("urllib.request.urlopen", return_value=WeatherResponse()):
+            response = self.client.get("/api/weather/risk?latitude=13.08&longitude=80.27&crop=Rice")
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["source"], "Open-Meteo")
+        self.assertIsNone(payload["risk"]["level"])
+        self.assertEqual(payload["risk"]["status"], "not_calculated")
+
     def test_catalogue_search_detail_and_symptom_guidance(self):
         listing = self.client.get("/api/diseases?crop=Mango").get_json()
         detail = self.client.get("/api/diseases/mango-anthracnose")
@@ -274,14 +315,29 @@ class AgroCareApiTests(unittest.TestCase):
         self.assertIn("Peanut", payload["crops"][0]["aliases"])
         scientific = self.client.get("/api/crops?q=melongena").get_json()
         self.assertEqual(scientific["crops"][0]["name"], "Brinjal")
+        uppercase_alias = self.client.get("/api/crops?q=PEAN").get_json()
+        self.assertEqual(uppercase_alias["crops"][0]["name"], "Groundnut")
 
     def test_crop_alias_filters_only_linked_disease_records(self):
-        response = self.client.get("/api/diseases?crop=Eggplant")
+        response = self.client.get("/api/diseases?crop=eGgPlAnT")
         diseases = response.get_json()["diseases"]
         self.assertTrue(diseases)
         self.assertTrue(all(item["crop"] == "Brinjal" for item in diseases))
         missing = self.client.get("/api/diseases?crop=not-a-crop").get_json()
         self.assertEqual(missing["count"], 0)
+
+    def test_public_page_routes_serve_the_frontend_shell(self):
+        for path in (
+            "/", "/about", "/services", "/detect", "/pest-detection", "/weather",
+            "/crop-guidance", "/history", "/contact", "/login", "/register", "/dashboard"
+        ):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                try:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIn(b'<main id="main-content"', response.data)
+                finally:
+                    response.close()
 
     def test_detection_resolves_crop_alias_before_model_prediction(self):
         with patch.object(app_module, "predict_image", return_value=test_prediction()):

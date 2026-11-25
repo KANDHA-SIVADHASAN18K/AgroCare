@@ -4,6 +4,9 @@ import os
 import re
 import sqlite3
 import uuid
+import urllib.error
+import urllib.parse
+import urllib.request
 from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
@@ -18,6 +21,11 @@ if __package__:
     from .inference import ModelUnavailableError, model_health, predict_image
 else:
     from inference import ModelUnavailableError, model_health, predict_image
+
+if __package__:
+    from .ai.pest_classifier import pest_model_health
+else:
+    from ai.pest_classifier import pest_model_health
 
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = BASE_DIR.parent
@@ -122,6 +130,73 @@ def init_db(database_path, seed_file):
             CREATE INDEX IF NOT EXISTS idx_crop_diseases_disease ON crop_diseases(disease_id);
             CREATE INDEX IF NOT EXISTS idx_diseases_crop_category ON diseases(crop, category);
             CREATE INDEX IF NOT EXISTS idx_disease_references_disease ON disease_references(disease_id);
+            """
+        )
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL CHECK (role IN ('farmer', 'expert', 'administrator')),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS pest_catalogue (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                scientific_name TEXT,
+                symptoms TEXT NOT NULL,
+                prevention TEXT NOT NULL,
+                ipm TEXT NOT NULL,
+                source TEXT NOT NULL,
+                source_url TEXT
+            );
+            CREATE TABLE IF NOT EXISTS weather_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                latitude REAL NOT NULL,
+                longitude REAL NOT NULL,
+                district TEXT,
+                observed_at TEXT NOT NULL,
+                temperature_c REAL,
+                relative_humidity_pct REAL,
+                rainfall_mm REAL,
+                source TEXT NOT NULL,
+                raw_payload TEXT
+            );
+            CREATE TABLE IF NOT EXISTS risk_alerts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                crop TEXT NOT NULL,
+                latitude REAL,
+                longitude REAL,
+                district TEXT,
+                level TEXT NOT NULL CHECK (level IN ('low', 'moderate', 'high')),
+                risk_factors TEXT NOT NULL,
+                weather_source TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS disease_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                crop TEXT NOT NULL,
+                disease_id TEXT REFERENCES diseases(id),
+                latitude REAL,
+                longitude REAL,
+                district TEXT,
+                status TEXT NOT NULL CHECK (status IN ('submitted', 'under_review', 'validated', 'rejected')),
+                image_reference TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS expert_validations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                report_id INTEGER NOT NULL REFERENCES disease_reports(id) ON DELETE CASCADE,
+                expert_id INTEGER REFERENCES users(id),
+                result TEXT NOT NULL CHECK (result IN ('confirmed', 'rejected', 'needs_more_evidence')),
+                comments TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_risk_alerts_crop ON risk_alerts(crop);
+            CREATE INDEX IF NOT EXISTS idx_disease_reports_status ON disease_reports(status);
+            CREATE INDEX IF NOT EXISTS idx_weather_records_location ON weather_records(latitude, longitude);
             """
         )
         connection.execute(
@@ -336,12 +411,13 @@ def resolve_crop(connection, value):
 
 
 def create_app(test_config=None):
-    app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
+    app = Flask(__name__, static_folder=None)
     app.config.from_mapping(
         DATABASE=str(DATABASE),
         SEED_FILE=str(SEED_FILE),
         UPLOAD_FOLDER=str(BASE_DIR / "uploads"),
         MODEL_DIR=os.environ.get("AGROCARE_MODEL_DIR", str(BASE_DIR / "models")),
+        PEST_MODEL_DIR=os.environ.get("AGROCARE_PEST_MODEL_DIR", str(BASE_DIR / "pest_models")),
         MAX_CONTENT_LENGTH=MAX_IMAGE_BYTES + 128 * 1024,
     )
     if test_config:
@@ -394,6 +470,7 @@ def create_app(test_config=None):
                     "disease_count": count,
                 },
                 "model": model_health(app.config["MODEL_DIR"]),
+                "pest_model": pest_model_health(app.config["PEST_MODEL_DIR"]),
             }
         )
 
@@ -577,6 +654,67 @@ def create_app(test_config=None):
             }
         )
 
+    @app.get("/api/pests/status")
+    def pest_status():
+        return jsonify(pest_model_health(app.config.get("PEST_MODEL_DIR")))
+
+    @app.post("/api/pests/predict")
+    def pest_predict():
+        return jsonify(pest_model_health(app.config.get("PEST_MODEL_DIR"))), 503
+
+    @app.get("/api/weather/risk")
+    def weather_risk():
+        latitude = request.args.get("latitude", "").strip()
+        longitude = request.args.get("longitude", "").strip()
+        crop = request.args.get("crop", "").strip()
+        if not latitude or not longitude:
+            return jsonify(
+                {"error": "location_required", "message": "Latitude and longitude are required."}
+            ), 400
+        try:
+            latitude_value = float(latitude)
+            longitude_value = float(longitude)
+            if not (-90 <= latitude_value <= 90 and -180 <= longitude_value <= 180):
+                raise ValueError
+        except ValueError:
+            return jsonify(
+                {"error": "invalid_location", "message": "Latitude or longitude is outside its valid range."}
+            ), 400
+
+        base_url = os.environ.get("OPEN_METEO_BASE_URL", "https://api.open-meteo.com/v1")
+        parameters = urllib.parse.urlencode({
+            "latitude": latitude_value,
+            "longitude": longitude_value,
+            "current": "temperature_2m,relative_humidity_2m,rain",
+            "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
+            "timezone": "auto",
+            "forecast_days": 7,
+        })
+        try:
+            with urllib.request.urlopen(f"{base_url}/forecast?{parameters}", timeout=8) as response:
+                weather = json.loads(response.read().decode("utf-8"))
+        except (OSError, ValueError, urllib.error.URLError) as error:
+            LOGGER.warning("Open-Meteo request failed: %s", error)
+            return jsonify(
+                {
+                    "error": "weather_unavailable",
+                    "message": "Weather data could not be retrieved. Please try again later.",
+                    "source": "Open-Meteo",
+                }
+            ), 503
+        return jsonify({
+            "crop": crop or None,
+            "location": {"latitude": latitude_value, "longitude": longitude_value},
+            "weather": weather,
+            "source": "Open-Meteo",
+            "risk": {
+                "level": None,
+                "status": "not_calculated",
+                "reason": "No crop-specific, source-verified risk thresholds are configured.",
+            },
+            "disclaimer": "Weather conditions are not a confirmed crop-disease diagnosis.",
+        })
+
     @app.post("/api/predict")
     @app.post("/api/detection")
     def detection():
@@ -618,14 +756,20 @@ def create_app(test_config=None):
                 crop_record = resolve_crop(connection, selected_crop)
             if crop_record is None:
                 return jsonify(
-                    {"error": "unsupported_crop", "message": "This crop is not in the supported catalogue."}
+                    {
+                        "error": "unsupported_crop",
+                        "message": "This crop is not in AgroCare's supported crop catalogue. Select a listed crop name or alias.",
+                    }
                 ), 422
             crop = crop_record["name"]
             prediction = predict_image(image_bytes, app.config["MODEL_DIR"], crop)
         except ValueError as error:
             if str(error) == "unsupported_crop":
                 return jsonify(
-                    {"error": "unsupported_crop", "message": "This crop is not supported by the configured model."}
+                    {
+                        "error": "unsupported_crop",
+                        "message": "This crop is in the information catalogue but is not supported by the configured image model. No prediction was created.",
+                    }
                 ), 422
             if str(error) == "crop_mismatch":
                 return jsonify(

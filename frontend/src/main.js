@@ -1,8 +1,12 @@
-import { diseases, categories, crops, fallbackImage } from "./data/diseases.js";
+import { cropImageFor, fallbackImage } from "./data/diseases.js";
+import { diseaseImages } from "./data/diseaseImages.js";
 
-let catalogue = diseases;
-let catalogueCategories = categories;
-let catalogueCrops = crops;
+let catalogue = [];
+let catalogueCategories = [];
+let catalogueCrops = [];
+let catalogueError = "";
+let catalogueLoaded = false;
+let modelStatus = null;
 
 const main = document.querySelector("#main-content");
 const modalRoot = document.querySelector("#modal-root");
@@ -16,8 +20,10 @@ let language = localStorage.getItem("agrocare-language") === "ta" ? "ta" : "en";
 
 const translations = {
   en: {
-    dashboard: "Dashboard", home: "Home", detect: "Detect Disease", library: "Disease Library",
-    history: "History", about: "About", totalCrops: "Supported crops", diseaseRecords: "Disease records",
+    dashboard: "Dashboard", home: "Home", detect: "Crop Disease Detection", library: "Crop Guidance",
+    history: "History", about: "About", services: "Services", pest: "Pest Detection",
+    weather: "Weather", guidance: "Crop Guidance", contact: "Contact",
+    totalCrops: "Catalogue crops", diseaseRecords: "Disease records",
     detections: "Recent detections (7 days)", healthy: "Healthy", diseased: "Diseased", recent: "Recent detections",
     quickActions: "Quick access", startDetection: "Analyze a crop image", browseLibrary: "Browse disease library",
     viewHistory: "View all history", noHistory: "No saved detections yet. Analyze an image to start your history.",
@@ -30,12 +36,18 @@ const translations = {
     prevention: "Prevention", management: "Management recommendations", ipm: "Integrated pest management",
     backToDetection: "Analyze another image", downloadReport: "Download PDF report", delete: "Delete",
     loading: "Loading…", recentEmpty: "No detections recorded.", analyzing: "Upload complete. Analyzing image…",
+    modelChecking: "Checking model readiness…",
+    modelReady: "A validated model is ready. Select a crop from the catalogue to analyze an image.",
+    modelNotConfigured: "Disease analysis is disabled because no trained model is configured. Photo preview and symptom guidance are still available.",
+    modelUnavailableNotice: "Disease analysis is currently unavailable. Photo preview and symptom guidance are still available.",
+    modelStatusReady: "Ready for analysis", modelStatusChecking: "Checking model status",
+    modelStatusNotConfigured: "No trained model configured", modelStatusUnavailable: "Model unavailable",
     dashboardIntro: "Quick access to crop guidance and your saved detection history.",
     dashboardDisclaimer: "Healthy and diseased totals include only saved, above-threshold model results. Uncertain results are not counted in either total.",
     detectKicker: "CROP HEALTH CHECK", detectTitle: "Start with what", detectTitleEm: "you observe.",
     detectLead: "Upload a leaf image for model analysis when a validated model is configured. If no model is available, no prediction or confidence score will be shown.",
     photoStep: "STEP 01 · IMAGE ANALYSIS", addCropPhoto: "Add a crop photo",
-    photoHelp: "Upload a clear leaf photo. Images are sent to the local Flask server for validation and model inference. They are not saved unless you opt in below.",
+    photoHelp: "Choose a clear leaf photo. It stays in your browser until analysis starts, and is saved only if you opt in below.",
     dropPhoto: "Drop a crop image here", browse: "browse files", or: "or",
     fileLimits: "JPG, JPEG, PNG or WEBP · Up to 10 MB", symptomStep: "STEP 02 · SYMPTOM GUIDANCE",
     symptomTitle: "What are you noticing?", symptomHelp: "Choose the closest visible signs to find relevant reading. This is not a diagnosis and does not rank model predictions.",
@@ -46,8 +58,10 @@ const translations = {
     tooLarge: "This image is larger than 10 MB. Choose a smaller file.",
     missingCrop: "Search for and choose the crop shown in the image.",
     cropSearch: "Type a crop name, scientific name or alias",
-    cropSearchHelp: "Type at least two characters and select a matching crop. Disease guides are loaded for the selected crop.",
-    cropNoResults: "No matching crops. Try another name or alias.",
+    cropSearchHelp: "Search the live crop catalogue and select a suggestion.",
+    cropNoResults: "No supported crop matches this search. Check the name or alias, then select a listed crop.",
+    unsupportedCropSelection: "Select a crop from the catalogue suggestions.",
+    analysisNeedsWeights: "To enable analysis, use compatible trained weights, their exact ordered class mapping and a threshold validated on held-out data. Training requires correctly labeled images for each supported crop/disease and healthy class, with separate validation and test sets; an existing compatible model needs no dataset at runtime.",
     cropGuides: "Disease guides for this crop",
     noCropGuides: "No disease guides are currently linked to this crop.",
     notDiagnosis: "These guides are educational references, not a diagnosis.",
@@ -61,7 +75,7 @@ const translations = {
     }
   },
   ta: {
-    dashboard: "கட்டுப்பாட்டுப் பலகை", home: "முகப்பு", detect: "நோய் கண்டறிதல்",
+    dashboard: "கட்டுப்பாட்டுப் பலகை", home: "முகப்பு", detect: "பயிர் நோய் கண்டறிதல்",
     library: "நோய் நூலகம்",     history: "வரலாறு", about: "அறிமுகம்",
     totalCrops: "ஆதரிக்கப்படும் பயிர்கள்", diseaseRecords: "நோய் பதிவுகள்",
     detections: "சமீபத்திய கண்டறிதல்கள் (7 நாட்கள்)", healthy: "ஆரோக்கியமானது", diseased: "நோய் உள்ளது",
@@ -81,12 +95,18 @@ const translations = {
     backToDetection: "மற்றொரு படத்தைப் பகுப்பாய்வு செய்", downloadReport: "PDF அறிக்கையைப் பதிவிறக்கு",
     delete: "நீக்கு", loading: "ஏற்றுகிறது…", recentEmpty: "கண்டறிதல்கள் எதுவும் பதிவு செய்யப்படவில்லை.",
     analyzing: "பதிவேற்றம் முடிந்தது. படத்தைப் பகுப்பாய்வு செய்கிறது…",
+    modelChecking: "மாதிரி தயார்நிலையைச் சரிபார்க்கிறது…",
+    modelReady: "சரிபார்க்கப்பட்ட மாதிரி தயாராக உள்ளது. படத்தைப் பகுப்பாய்வு செய்ய பட்டியலில் உள்ள பயிரைத் தேர்ந்தெடுக்கவும்.",
+    modelNotConfigured: "பயிற்சி பெற்ற மாதிரி அமைக்கப்படாததால் நோய் பகுப்பாய்வு முடக்கப்பட்டுள்ளது. பட முன்னோட்டமும் அறிகுறி வழிகாட்டுதலும் தொடர்ந்து கிடைக்கும்.",
+    modelUnavailableNotice: "நோய் பகுப்பாய்வு தற்போது கிடைக்கவில்லை. பட முன்னோட்டமும் அறிகுறி வழிகாட்டுதலும் தொடர்ந்து கிடைக்கும்.",
+    modelStatusReady: "பகுப்பாய்வுக்குத் தயாராக உள்ளது", modelStatusChecking: "மாதிரி நிலையைச் சரிபார்க்கிறது",
+    modelStatusNotConfigured: "பயிற்சி பெற்ற மாதிரி அமைக்கப்படவில்லை", modelStatusUnavailable: "மாதிரி கிடைக்கவில்லை",
     dashboardIntro: "பயிர் வழிகாட்டுதலையும் சேமித்த கண்டறிதல் வரலாற்றையும் விரைவாக அணுகவும்.",
     dashboardDisclaimer: "உறுதிப்படுத்தப்பட்ட வரம்புக்கு மேல் உள்ள சேமித்த மாதிரி முடிவுகள் மட்டுமே ஆரோக்கியம் / நோய் எண்ணிக்கையில் சேர்க்கப்படும். உறுதியற்ற முடிவுகள் சேர்க்கப்படாது.",
     detectKicker: "பயிர் ஆரோக்கியச் சோதனை", detectTitle: "நீங்கள்", detectTitleEm: "கவனித்ததில் தொடங்குங்கள்.",
     detectLead: "சரிபார்க்கப்பட்ட மாதிரி அமைக்கப்பட்டிருந்தால் இலைப் படத்தைப் பதிவேற்றவும். மாதிரி இல்லையெனில் கணிப்போ நம்பகத்தன்மை மதிப்போ காட்டப்படாது.",
     photoStep: "படி 01 · படப் பகுப்பாய்வு", addCropPhoto: "பயிர்ப் படத்தைச் சேர்க்கவும்",
-    photoHelp: "தெளிவான இலைப் படத்தைப் பதிவேற்றவும். Flask சேவையகம் படத்தைச் சரிபார்த்து மாதிரியில் பகுப்பாய்வு செய்யும். விருப்பம் தெரிவிக்காவிட்டால் படம் சேமிக்கப்படாது.",
+    photoHelp: "தெளிவான இலைப் படத்தைத் தேர்ந்தெடுக்கவும். பகுப்பாய்வைத் தொடங்கும் வரை அது உங்கள் உலாவியிலேயே இருக்கும்; கீழே தெரிவுசெய்தால் மட்டுமே சேமிக்கப்படும்.",
     dropPhoto: "பயிர்ப் படத்தை இங்கே விடவும்", browse: "கோப்புகளைத் தேர்ந்தெடுக்கவும்", or: "அல்லது",
     fileLimits: "JPG, JPEG, PNG அல்லது WEBP · அதிகபட்சம் 10 MB", symptomStep: "படி 02 · அறிகுறி வழிகாட்டுதல்",
     symptomTitle: "எதை கவனிக்கிறீர்கள்?", symptomHelp: "தொடர்புடைய வழிகாட்டிகளைப் பார்க்க அருகிலுள்ள அறிகுறியைத் தேர்ந்தெடுக்கவும். இது நோயறிதல் அல்ல; மாதிரி கணிப்புகளை வரிசைப்படுத்தாது.",
@@ -98,8 +118,10 @@ const translations = {
     tooLarge: "இந்தப் படம் 10 MB-ஐ விடப் பெரியது. சிறிய படத்தைத் தேர்ந்தெடுக்கவும்.",
     missingCrop: "படத்தில் உள்ள பயிரைத் தேடி தேர்ந்தெடுக்கவும்.",
     cropSearch: "பயிர் பெயர், அறிவியல் பெயர் அல்லது மாற்றுப் பெயரை உள்ளிடவும்",
-    cropSearchHelp: "குறைந்தது இரண்டு எழுத்துகளை உள்ளிட்டு பொருத்தமான பயிரைத் தேர்ந்தெடுக்கவும். தேர்ந்த பயிரின் நோய் வழிகாட்டிகள் காட்டப்படும்.",
+    cropSearchHelp: "குறைந்தது இரண்டு எழுத்துகளை உள்ளிட்டு பட்டியலில் உள்ள பயிரைத் தேர்ந்தெடுக்கவும்.",
     cropNoResults: "பொருத்தமான பயிர் இல்லை. வேறு பெயர் அல்லது மாற்றுப் பெயரை முயற்சிக்கவும்.",
+    unsupportedCropSelection: "பட்டியலில் காட்டப்படும் பயிர் பரிந்துரைகளில் ஒன்றைத் தேர்ந்தெடுக்கவும்.",
+    analysisNeedsWeights: "பகுப்பாய்வுக்கு பொருந்தும் பயிற்சி எடைகள், அதே வரிசையிலான வகுப்பு வரைபடம் மற்றும் தனி சரிபார்ப்புத் தரவில் உறுதிப்படுத்தப்பட்ட வரம்பு தேவை. பயிற்சிக்கு ஒவ்வொரு பயிர்/நோய் மற்றும் ஆரோக்கிய வகைக்கும் சரியாக பெயரிடப்பட்ட படங்களும் தனி சரிபார்ப்பு/சோதனைத் தொகுப்புகளும் தேவை; ஏற்கெனவே பயிற்சியளிக்கப்பட்ட பொருந்தும் மாதிரியை இயக்க தரவுத்தொகுப்பு தேவையில்லை.",
     cropGuides: "இந்தப் பயிருக்கான நோய் வழிகாட்டிகள்",
     noCropGuides: "இந்தப் பயிருடன் இணைக்கப்பட்ட நோய் வழிகாட்டிகள் தற்போது இல்லை.",
     notDiagnosis: "இவை கல்விக்கான குறிப்புகள் மட்டுமே; நோயறிதல் அல்ல.",
@@ -147,6 +169,38 @@ const safeExternalUrl = (value) => {
   }
 };
 const diseasePath = (disease) => `#library/${disease.id}`;
+const diseaseImage = (disease) => diseaseImages[disease.id]?.image || disease.image || cropImageFor(disease.crop) || fallbackImage;
+
+function updateDetectionModelStatus() {
+  const button = document.querySelector("#detect-image");
+  const notice = document.querySelector("#model-notice");
+  if (!button || !notice) return;
+
+  const status = modelStatus?.status;
+  const ready = status === "ready";
+  const statusLabel = document.querySelector("#model-status-label");
+  const statusCard = document.querySelector("#model-status");
+  button.disabled = !ready;
+  button.setAttribute("aria-describedby", "model-notice");
+  notice.classList.toggle("is-ready", ready);
+  notice.classList.toggle("is-unavailable", Boolean(status && !ready));
+  statusCard?.classList.toggle("is-ready", ready);
+  statusCard?.classList.toggle("is-unavailable", Boolean(status && !ready));
+
+  if (!status) {
+    notice.textContent = t("modelChecking");
+    if (statusLabel) statusLabel.textContent = t("modelStatusChecking");
+  } else if (ready) {
+    notice.textContent = t("modelReady");
+    if (statusLabel) statusLabel.textContent = t("modelStatusReady");
+  } else if (status === "not_configured") {
+    notice.textContent = `${t("modelNotConfigured")} ${modelStatus.message || ""} ${t("analysisNeedsWeights")}`.trim();
+    if (statusLabel) statusLabel.textContent = t("modelStatusNotConfigured");
+  } else {
+    notice.textContent = `${t("modelUnavailableNotice")} ${modelStatus.message || ""}`.trim();
+    if (statusLabel) statusLabel.textContent = t("modelStatusUnavailable");
+  }
+}
 
 function toast(message) {
   const element = document.querySelector("#toast");
@@ -157,13 +211,18 @@ function toast(message) {
 }
 
 function diseaseCard(disease, index = 0) {
+  const diseasePhoto = diseaseImages[disease.id];
   return `<article class="disease-card reveal" style="--delay:${Math.min(index % 6, 5) * 55}ms">
-    <a class="disease-card-image" href="${diseasePath(disease)}" aria-label="View ${escapeHtml(disease.name)} details">
-      ${photo(disease.image, `Representative ${disease.crop} crop image`, "")}
-      <span class="image-caption-chip">Crop photo · illustrative</span>
-      <span class="crop-chip">${escapeHtml(disease.crop)}</span>
-      <span class="card-image-arrow" aria-hidden="true">↗</span>
-    </a>
+    <div class="disease-card-image">
+      <a class="disease-card-photo" href="${diseasePath(disease)}" aria-label="View ${escapeHtml(disease.name)} details">
+        ${photo(diseaseImage(disease), diseasePhoto?.alt || (diseasePhoto ? `${disease.name} symptoms on ${disease.crop}` : `Representative ${disease.crop} crop image`), "")}
+        <span class="crop-chip">${escapeHtml(disease.crop)}</span>
+        <span class="card-image-arrow" aria-hidden="true">↗</span>
+      </a>
+      ${diseasePhoto
+        ? `<a class="image-caption-chip" href="${escapeHtml(diseasePhoto.credit)}" target="_blank" rel="noopener noreferrer">${escapeHtml(diseasePhoto.caption || "Disease photo")} · credit & license ↗</a>`
+        : `<span class="image-caption-chip">Crop photo · illustrative</span>`}
+    </div>
     <div class="disease-card-body"><span class="eyebrow">${escapeHtml(disease.category)}</span>
       <h3><a href="${diseasePath(disease)}">${escapeHtml(disease.name)}</a></h3>
       <p>${escapeHtml(disease.description)}</p>
@@ -237,71 +296,147 @@ async function renderHistory() {
 }
 
 function renderHome() {
-  const featured = ["rice-blast", "tomato-late-blight", "maize-fall-armyworm"].map((id) => catalogue.find((item) => item.id === id));
   main.innerHTML = `<section class="hero">
-    ${photo("https://images.unsplash.com/photo-1592982537447-7440770cbfc9?auto=format&fit=crop&w=2200&q=90", "Farmer working among green crops in an agricultural field", "hero-image")}
+    ${photo("https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=2200&q=90", "Lush green agricultural fields in India", "hero-image")}
     <div class="hero-shade"></div>
     <div class="hero-content page-container">
-      <span class="hero-kicker"><span class="kicker-dot"></span> Crop health, made clearer</span>
-      <h1>Protect your crops<br>before it’s <em>too late.</em></h1>
-      <p>Spot the signs. Understand the risks. Make informed decisions for healthier fields and stronger harvests.</p>
-      <div class="hero-actions"><a class="button button-lime" href="#detect">Explore symptom guide ${icon("arrow")}</a><a class="button button-glass" href="#library">Browse disease library <span>↗</span></a></div>
-      <div class="hero-trust"><span class="trust-avatars" aria-hidden="true"><b>🌾</b><b>🌱</b><b>🍃</b></span><span>Practical knowledge for<br><strong>every growing season</strong></span></div>
+      <span class="hero-kicker"><span class="kicker-dot"></span> Practical crop health support</span>
+      <h1>Grow Smarter.<br>Detect Earlier.<br><em>Farm Better.</em></h1>
+      <p>AgroCare empowers farmers with AI-powered crop disease detection, pest identification, intelligent weather alerts and reliable agricultural guidance.</p>
+      <div class="hero-actions"><a class="button button-lime" href="/services">Explore AgroCare ${icon("arrow")}</a><a class="button button-glass" href="/detect">Detect Crop Disease <span>↗</span></a></div>
+      <div class="hero-trust"><span class="trust-avatars" aria-hidden="true"><b>🌾</b><b>🌱</b><b>🍃</b></span><span>Useful information for<br><strong>every growing season</strong></span></div>
     </div>
-    <div class="hero-side-note"><span>01 — 04</span><i></i><span>GROW WITH CONFIDENCE</span></div>
+    <div class="hero-side-note"><span>PSC26131</span><i></i><span>GROW WITH KNOWLEDGE</span></div>
     <div class="hero-bottom page-container"><span>FIELD NOTES FOR BETTER HARVESTS</span><span>SCROLL TO EXPLORE ↓</span></div>
   </section>
-  <section class="intro-section section-pad page-container">
-    <div class="intro-heading"><span class="eyebrow">${icon("leaf")} THE CHALLENGE</span><h2>Small signs can make<br><em>a big difference.</em></h2></div>
-    <div class="intro-copy"><p class="lead">Crop diseases and pests can spread before the damage is easy to see. The earlier a problem is understood, the more options a farmer has to respond.</p><p>AgroCare brings clear, crop-specific information together in one place—so growers can learn what to look for, reduce avoidable losses and know when to seek local expertise.</p><a class="text-link" href="#about">Meet AgroCare ${icon("arrow")}</a></div>
+  <section class="intro-section section-pad page-container" id="about-agrocare">
+    <div class="intro-heading"><span class="eyebrow">${icon("leaf")} ABOUT AGROCARE</span><h2>Earlier insight.<br><em>More informed care.</em></h2></div>
+    <div class="intro-copy"><p class="lead">AgroCare brings crop-health information and image analysis tools together to help farmers investigate plant problems sooner.</p><p>It was developed to make disease and pest guidance easier to find. Early observation can help limit avoidable losses, but image predictions are available only when an appropriate trained model is configured. Similar symptoms can have different causes, so local confirmation matters.</p><a class="text-link" href="/about">Learn about AgroCare ${icon("arrow")}</a></div>
   </section>
-  <section class="how-section section-pad">
-    <div class="page-container"><div class="section-heading centered"><span class="eyebrow">A SIMPLE WAY FORWARD</span><h2>From field observation<br>to <em>informed action.</em></h2><p>Start with what you see. Learn what it may mean. Choose your next step with care.</p></div>
-      <div class="steps-grid">
-        <article class="step-card"><div class="step-top"><span class="step-number">01</span><span class="step-icon">${icon("upload")}</span></div><h3>Share what you see</h3><p>Upload a clear crop photo and note the visible symptoms for a more useful field record.</p><span class="step-caption">OBSERVE &nbsp;·&nbsp; DOCUMENT</span></article>
-        <article class="step-card step-featured"><div class="step-top"><span class="step-number">02</span><span class="step-icon">${icon("scan")}</span></div><h3>Explore possible causes</h3><p>Compare symptoms with our crop health library. Model output, when enabled, is educational and requires local confirmation.</p><span class="step-caption">COMPARE &nbsp;·&nbsp; LEARN</span></article>
-        <article class="step-card"><div class="step-top"><span class="step-number">03</span><span class="step-icon">${icon("sprout")}</span></div><h3>Plan a responsible response</h3><p>Review prevention and management practices, and consult local experts when needed.</p><span class="step-caption">PREVENT &nbsp;·&nbsp; MANAGE</span></article>
+  <section class="services-section section-pad" id="services">
+    <div class="page-container"><div class="section-heading"><span class="eyebrow">AGROCARE SERVICES</span><h2>Practical tools for<br><em>healthier crops.</em></h2><p>Explore what is available today. Features without a configured model or service are clearly marked.</p></div>
+      <div class="service-grid">
+        <article class="service-card"><span class="service-icon">${icon("scan")}</span><span class="eyebrow">IMAGE ANALYSIS</span><h3>AI Crop Disease Detection</h3><p>Upload an image and select a catalogue crop. Predictions require configured trained weights and are not currently enabled in this repository.</p><a class="text-link" href="/detect">Open detection page ${icon("arrow")}</a></article>
+        <article class="service-card"><span class="service-icon">${icon("leaf")}</span><span class="eyebrow">COMING SOON</span><h3>Agricultural Pest Identification</h3><p>No trained pest model is configured yet. Browse pest guides while image identification is being developed.</p><a class="text-link" href="/pest-detection">View feature status ${icon("arrow")}</a></article>
+        <article class="service-card"><span class="service-icon">${icon("sun")}</span><span class="eyebrow">LIVE WEATHER</span><h3>Weather-Based Risk Alerts</h3><p>Check current and forecast weather from Open-Meteo. Crop-specific disease risk levels are not calculated.</p><a class="text-link" href="/weather">Check local weather ${icon("arrow")}</a></article>
+        <article class="service-card"><span class="service-icon">${icon("sprout")}</span><span class="eyebrow">FIELD RECORDS</span><h3>Crop Health Monitoring</h3><p>Review saved detection records and catalogue totals in the AgroCare dashboard.</p><a class="text-link" href="/dashboard">Open dashboard ${icon("arrow")}</a></article>
+        <article class="service-card"><span class="service-icon">${icon("shield")}</span><span class="eyebrow">FIELD GUIDANCE</span><h3>Agricultural Advisory</h3><p>Read educational crop disease and pest notes, symptoms, prevention and responsible management guidance.</p><a class="text-link" href="/crop-guidance">Explore crop guidance ${icon("arrow")}</a></article>
+        <article class="service-card"><span class="service-icon">${icon("search")}</span><span class="eyebrow">DETECTION RECORDS</span><h3>Disease History and Reports</h3><p>View saved classifications and download available PDF reports. Results require an enabled image model.</p><a class="text-link" href="/history">View detection history ${icon("arrow")}</a></article>
       </div>
     </div>
   </section>
-  <section class="problems-section section-pad page-container">
-    <div class="section-heading split-heading"><div><span class="eyebrow">KNOW WHAT TO LOOK FOR</span><h2>Crop challenges,<br><em>clearly explained.</em></h2></div><a class="text-link" href="#library">Explore the library ${icon("arrow")}</a></div>
-    <div class="problem-grid">
-      ${[
-        ["Leaf diseases","Spots, streaks and wilting can signal different causes.",cropImagesFor("Rice"),"rice-blast"],
-        ["Fungal infections","Moisture-loving pathogens can spread across a field.",cropImagesFor("Tomato"),"tomato-late-blight"],
-        ["Bacterial diseases","Some infections move quickly through water and plant material.",cropImagesFor("Cotton"),"cotton-bacterial-blight"],
-        ["Viral infections","Insect vectors and infected planting material can carry viruses.",cropImagesFor("Chilli"),"tomato-tylcv"],
-        ["Pest infestations","Regular scouting helps spot insects before pressure builds.",cropImagesFor("Maize"),"maize-fall-armyworm"],
-        ["Nutrient disorders","Soil and water conditions can mimic disease symptoms.",cropImagesFor("Multiple crops"),"nutrient-deficiency"]
-      ].map(([title, copy, image, id], i) => `<a class="problem-card reveal" style="--delay:${i*55}ms" href="${diseasePath(catalogue.find((d) => d.id === id))}">
-          ${photo(image, `Representative crop image for ${title}`)}<span class="problem-number">0${i+1}</span><div class="problem-card-copy"><span>FIELD GUIDE · 0${i+1}</span><h3>${title}</h3><p>${copy}</p><span class="round-arrow">↗</span></div>
-        </a>`).join("")}
+  <section class="how-section section-pad">
+    <div class="page-container"><div class="section-heading centered"><span class="eyebrow">HOW IT WORKS</span><h2>Four steps from photo<br>to <em>field reference.</em></h2><p>Image analysis is enabled only when the corresponding trained model is configured.</p></div>
+      <div class="steps-grid">
+        <article class="step-card"><div class="step-top"><span class="step-number">01</span><span class="step-icon">${icon("upload")}</span></div><h3>Upload a crop image</h3><p>Choose or capture a clear photo of the affected crop.</p><span class="step-caption">ADD A PHOTO</span></article>
+        <article class="step-card"><div class="step-top"><span class="step-number">02</span><span class="step-icon">${icon("leaf")}</span></div><h3>Select the crop</h3><p>Search the supported catalogue by crop name or alias and choose a match.</p><span class="step-caption">CHOOSE A CATALOGUE CROP</span></article>
+        <article class="step-card step-featured"><div class="step-top"><span class="step-number">03</span><span class="step-icon">${icon("scan")}</span></div><h3>AI analyzes the image</h3><p>This step runs only when a trained model and its class mapping are configured.</p><span class="step-caption">MODEL REQUIRED</span></article>
+        <article class="step-card"><div class="step-top"><span class="step-number">04</span><span class="step-icon">${icon("sprout")}</span></div><h3>Review the result</h3><p>See any available confidence information and related catalogue guidance.</p><span class="step-caption">CONFIRM LOCALLY</span></article>
+      </div>
     </div>
   </section>
-  <section class="early-section">
-    <div class="early-image-wrap">${photo("https://images.unsplash.com/photo-1592982537447-7440770cbfc9?auto=format&fit=crop&w=1200&q=85","Farmer inspecting a healthy crop in the field","early-image")}<div class="image-caption"><span>${icon("leaf")}</span><p>Healthy fields begin<br>with attentive care.</p></div></div>
-    <div class="early-copy"><span class="eyebrow">${icon("sun")} WHY EARLY DETECTION MATTERS</span><h2>More time to act.<br><em>More to protect.</em></h2><p>When crop problems are noticed early, farmers can investigate the cause, limit spread and choose a response suited to the field. Waiting may mean greater crop stress, more costly interventions and avoidable yield loss.</p><div class="early-points"><div><span>01</span><p><strong>Protect crop potential</strong><small>Notice changes before they affect more plants.</small></p></div><div><span>02</span><p><strong>Make better decisions</strong><small>Match actions to the actual cause—not guesswork.</small></p></div><div><span>03</span><p><strong>Use inputs responsibly</strong><small>Prevention and scouting can reduce unnecessary treatments.</small></p></div></div><a class="button button-dark" href="#library">Learn the warning signs ${icon("arrow")}</a></div>
+  <section class="benefits-section section-pad">
+    <div class="page-container benefits-inner"><div class="section-heading"><span class="eyebrow">WHY CHOOSE AGROCARE</span><h2>Useful guidance,<br><em>without guesswork.</em></h2><p>Clear information helps farmers decide what to investigate next, without replacing expert diagnosis.</p></div><ul class="benefits-list"><li>${icon("check")} Catalogue-based crop and disease information</li><li>${icon("check")} Simple image upload and crop search</li><li>${icon("check")} English and Tamil language options</li><li>${icon("check")} Preventive and farmer-friendly guidance</li><li>${icon("check")} Current weather from a live source when available</li><li>${icon("check")} Transparent model availability—no fabricated predictions</li></ul></div>
   </section>
-  <section class="tips-section section-pad page-container">
-    <div class="tips-intro"><span class="eyebrow">HEALTHIER FIELDS, EVERY DAY</span><h2>Good habits grow<br><em>stronger crops.</em></h2><p>Simple, consistent field practices can prevent many problems and make emerging issues easier to manage.</p><a class="text-link" href="#about">Our approach to crop care ${icon("arrow")}</a></div>
-    <div class="tips-grid"><article class="tip-card"><span class="tip-icon">${icon("scan")}</span><span class="tip-index">01 / SCOUT</span><h3>Walk your fields</h3><p>Check plants regularly, including field edges and leaf undersides. Record when symptoms first appear.</p></article><article class="tip-card"><span class="tip-icon">${icon("shield")}</span><span class="tip-index">02 / PREVENT</span><h3>Start with clean</h3><p>Use healthy seed or planting material and varieties suited to local pest and disease pressures.</p></article><article class="tip-card"><span class="tip-icon">${icon("water")}</span><span class="tip-index">03 / BALANCE</span><h3>Care for soil & water</h3><p>Use balanced nutrition and sound irrigation and drainage to avoid unnecessary crop stress.</p></article><article class="tip-card"><span class="tip-icon">${icon("sprout")}</span><span class="tip-index">04 / PROTECT</span><h3>Keep nature in balance</h3><p>Conserve beneficial organisms and use integrated pest management before reaching for a spray.</p></article></div>
-  </section>
-  <section class="featured-section section-pad"><div class="page-container"><div class="section-heading split-heading"><div><span class="eyebrow">A FEW PLACES TO START</span><h2>Popular field <em>guides.</em></h2></div><a class="text-link" href="#library">See all crop guides ${icon("arrow")}</a></div><div class="disease-grid">${featured.map((d, i) => diseaseCard(d, i)).join("")}</div></div></section>
-  <section class="cta-section page-container"><div class="cta-content"><span class="eyebrow">YOUR NEXT STEP STARTS HERE</span><h2>Start protecting your crops <em>today.</em></h2><p>Explore the field guide or use symptom-based guidance to learn what to check next.</p><div class="hero-actions"><a class="button button-lime" href="#detect">Explore symptom guide ${icon("arrow")}</a><a class="button button-glass" href="#library">Browse crop guides <span>↗</span></a></div></div><div class="cta-decoration">${icon("leaf")}<span>GROW<br>FORWARD</span></div></section>`;
+  <section class="catalogue-section section-pad page-container"><div class="section-heading split-heading"><div><span class="eyebrow">DATABASE CROP CATALOGUE</span><h2>Guidance starts with<br><em>verified listings.</em></h2><p>These are crops with records in the AgroCare catalogue. Model support is separate and is not implied by listing a crop here.</p></div><a class="text-link" href="/crop-guidance">Browse crop guidance ${icon("arrow")}</a></div><div id="supported-crops" class="supported-crops" aria-live="polite">${catalogueError ? `<p role="status">${escapeHtml(catalogueError)}</p>` : `<p role="status">Loading the crop catalogue…</p>`}</div><p id="model-availability" class="catalogue-note" role="status"></p></section>
+  <section class="weather-intro section-pad"><div class="page-container weather-intro-inner"><div><span class="eyebrow">${icon("sun")} WEATHER & EARLY WARNING</span><h2>Plan with current<br><em>weather information.</em></h2><p>Check real-time local weather where the provider is available. AgroCare does not calculate crop-specific disease risk levels.</p><a class="button button-dark" href="/weather">Check weather for your location ${icon("arrow")}</a></div><div class="weather-note"><span>${icon("water")}</span><p>Weather data is retrieved on request. No temperature, rainfall or risk statistics are shown unless returned by the live source.</p></div></div></section>
+  <section class="cta-section page-container"><div class="cta-content"><span class="eyebrow">START WITH WHAT YOU SEE</span><h2>Protect Your Crops with Smarter Technology.</h2><p>Start using AgroCare to identify crop diseases, monitor crop health and access agricultural guidance.</p><div class="hero-actions"><a class="button button-lime" href="/detect">Start Detecting Now ${icon("arrow")}</a><a class="button button-glass" href="/crop-guidance">Explore crop guidance <span>↗</span></a></div></div><div class="cta-decoration">${icon("leaf")}<span>GROW<br>FORWARD</span></div></section>`;
+  updateHomepageCatalogue();
   observeReveals();
 }
 
-function cropImagesFor(crop) {
-  const map = {
-    Rice: "https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?auto=format&fit=crop&w=800&q=80",
-    Tomato: "https://images.unsplash.com/photo-1592841200221-a6898f307baa?auto=format&fit=crop&w=800&q=80",
-    Cotton: "https://images.unsplash.com/photo-1595348020949-87cdfbb44174?auto=format&fit=crop&w=800&q=80",
-    Chilli: "https://images.unsplash.com/photo-1588252303782-cb80119abd6d?auto=format&fit=crop&w=800&q=80",
-    Maize: "https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&w=800&q=80",
-    "Multiple crops": fallbackImage
-  };
-  return map[crop] || fallbackImage;
+function updateHomepageCatalogue() {
+  const cropContainer = document.querySelector("#supported-crops");
+  const modelContainer = document.querySelector("#model-availability");
+  if (!cropContainer || !modelContainer) return;
+  if (!catalogueLoaded) {
+    cropContainer.innerHTML = "<p role=\"status\">Loading the crop catalogue…</p>";
+  } else if (catalogueError) {
+    cropContainer.innerHTML = `<p role="status">${escapeHtml(catalogueError)}</p>`;
+  } else if (catalogueCrops.length) {
+    cropContainer.innerHTML = catalogueCrops.map((crop) => `<span class="crop-pill">${escapeHtml(crop)}</span>`).join("");
+  } else {
+    cropContainer.innerHTML = "<p role=\"status\">No crops are listed in the catalogue.</p>";
+  }
+  if (!modelStatus) {
+    modelContainer.textContent = "Checking image-model availability…";
+  } else if (modelStatus.status === "ready") {
+    modelContainer.textContent = "A model is configured. Crop support depends on its configured class mapping.";
+  } else {
+    modelContainer.textContent = `Image model unavailable: ${modelStatus.message || "No trained model is configured."}`;
+  }
+}
+
+function renderServices() {
+  const services = [
+    ["scan", "AI Crop Disease Detection", "Image analysis is available only with configured trained weights and matching model classes.", "/detect", "Open detection", "Model required"],
+    ["leaf", "Agricultural Pest Identification", "No trained pest identification model is configured. Disease and pest guide records remain available.", "/pest-detection", "Feature status", "Coming soon"],
+    ["sun", "Weather-Based Risk Alerts", "View live weather data when available. Crop-specific risk alerts are not currently calculated.", "/weather", "Check weather", "Weather available"],
+    ["sprout", "Crop Health Monitoring", "Review saved detection records and database-backed crop and disease totals.", "/dashboard", "Open dashboard", "Available"],
+    ["shield", "Agricultural Advisory", "Browse educational symptoms, prevention and responsible management guidance.", "/crop-guidance", "Explore guides", "Available"],
+    ["search", "Disease History and Reports", "Review saved image classifications and download reports when results exist.", "/history", "View history", "Available"]
+  ];
+  main.innerHTML = `<section class="page-hero"><div class="page-container"><span class="eyebrow">${icon("leaf")} AGROCARE SERVICES</span><h1>Tools for a more<br><em>informed growing season.</em></h1><p>Explore available crop-health resources. Features requiring models or external data are identified clearly.</p></div></section><section class="services-page page-container section-pad"><div class="service-grid">${services.map(([symbol, title, copy, href, action, status]) => `<article class="service-card"><span class="service-icon">${icon(symbol)}</span><span class="eyebrow">${escapeHtml(status)}</span><h2>${escapeHtml(title)}</h2><p>${escapeHtml(copy)}</p><a class="text-link" href="${href}">${escapeHtml(action)} ${icon("arrow")}</a></article>`).join("")}</div></section>`;
+}
+
+function renderPestStatus() {
+  main.innerHTML = `<section class="page-hero"><div class="page-container"><span class="eyebrow">${icon("leaf")} PEST IDENTIFICATION</span><h1>Know what is<br><em>available today.</em></h1><p>AgroCare does not yet have a configured trained pest image model. No pest predictions are generated.</p></div></section><section class="feature-status page-container section-pad"><article class="status-panel"><span class="service-icon">${icon("shield")}</span><h2>Pest image identification is coming soon</h2><p id="pest-model-status" role="status">Checking pest model availability…</p><p>You can still browse the educational crop guides for documented pest symptoms and prevention.</p><a class="button button-dark" href="/crop-guidance">Browse crop guidance ${icon("arrow")}</a></article></section>`;
+  fetch("/api/pests/status").then((response) => response.json().then((payload) => ({ response, payload }))).then(({ response, payload }) => {
+    const status = document.querySelector("#pest-model-status");
+    if (status) status.textContent = response.ok ? payload.message || "No trained pest model is configured." : "Pest model status could not be retrieved.";
+  }).catch(() => {
+    const status = document.querySelector("#pest-model-status");
+    if (status) status.textContent = "Pest model status could not be retrieved. Check that the Flask server is running.";
+  });
+}
+
+function renderWeather() {
+  main.innerHTML = `<section class="page-hero"><div class="page-container"><span class="eyebrow">${icon("sun")} WEATHER MONITORING</span><h1>Local conditions,<br><em>when available.</em></h1><p>Allow location access to request live weather data. AgroCare does not calculate unverified crop-disease risk scores.</p></div></section><section class="weather-page page-container section-pad"><article class="weather-panel"><div class="weather-panel-head"><span class="service-icon">${icon("water")}</span><div><h2>Weather for your location</h2><p>Powered by Open-Meteo · retrieved only after you request it</p></div></div><button type="button" class="button button-dark" id="weather-location">Use my location</button><p class="weather-result" id="weather-result" role="status" aria-live="polite">Weather data has not been requested.</p><p class="weather-disclaimer">No crop-specific risk thresholds are configured. Weather conditions are not a disease diagnosis.</p></article></section>`;
+  document.querySelector("#weather-location").addEventListener("click", () => {
+    const result = document.querySelector("#weather-result");
+    const button = document.querySelector("#weather-location");
+    if (!navigator.geolocation) {
+      result.textContent = "Location access is not available in this browser.";
+      return;
+    }
+    button.disabled = true;
+    result.textContent = "Requesting your location and current weather…";
+    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+      try {
+        const query = new URLSearchParams({ latitude: String(coords.latitude), longitude: String(coords.longitude) });
+        const response = await fetch(`/api/weather/risk?${query}`);
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.message || "Weather data could not be retrieved.");
+        const current = payload.weather && payload.weather.current;
+        if (!current) throw new Error("The weather provider returned no current conditions.");
+        const values = [];
+        if (Number.isFinite(current.temperature_2m)) values.push(`${current.temperature_2m} °C`);
+        if (Number.isFinite(current.relative_humidity_2m)) values.push(`${current.relative_humidity_2m}% humidity`);
+        if (Number.isFinite(current.rain)) values.push(`${current.rain} mm rain`);
+        result.textContent = values.length
+          ? `${values.join(" · ")} · Source: ${payload.source}`
+          : `Current weather details are not present in the response. Source: ${payload.source}`;
+      } catch (error) {
+        result.textContent = error.message || "Weather data could not be retrieved.";
+      } finally {
+        button.disabled = false;
+      }
+    }, (error) => {
+      result.textContent = error.code === error.PERMISSION_DENIED
+        ? "Location permission was denied. Allow access in your browser settings and try again."
+        : "Your location could not be determined. Try again when location services are available.";
+      button.disabled = false;
+    }, { timeout: 10000, maximumAge: 300000 });
+  });
+}
+
+function renderContact() {
+  main.innerHTML = `<section class="page-hero"><div class="page-container"><span class="eyebrow">${icon("leaf")} CONTACT</span><h1>Connect with<br><em>AgroCare.</em></h1><p>We do not have a verified public contact channel configured in this build.</p></div></section><section class="feature-status page-container section-pad"><article class="status-panel"><h2>Need crop-health information?</h2><p>Browse the existing educational guide catalogue or use the detection page to see current model availability. For field diagnosis, contact your local agricultural extension service.</p><div class="hero-actions"><a class="button button-dark" href="/crop-guidance">Browse crop guidance</a><a class="button button-outline" href="/detect">Open crop detection</a></div></article></section>`;
+}
+
+function renderAccountNotice() {
+  const register = location.pathname === "/register";
+  main.innerHTML = `<section class="page-hero"><div class="page-container"><span class="eyebrow">${icon("shield")} ACCOUNT ACCESS</span><h1>${register ? "Registration" : "Login"} is<br><em>not available yet.</em></h1><p>AgroCare does not currently have an authentication flow. No account or private farmer area is active.</p></div></section><section class="feature-status page-container section-pad"><article class="status-panel"><h2>Account features are coming soon</h2><p>Existing catalogue and detection features remain available without signing in. Saved detection history is not protected by user accounts in this build.</p><a class="button button-dark" href="/">Return to AgroCare home ${icon("arrow")}</a></article></section>`;
 }
 
 function renderLibrary() {
@@ -315,6 +450,7 @@ function renderLibrary() {
       <div class="library-toolbar"><div class="library-title"><span class="eyebrow">BROWSE THE LIBRARY</span><h2>Find a field guide</h2></div><label class="search-box">${icon("search")}<input type="search" id="disease-search" value="${escapeHtml(currentFilter.query)}" placeholder="Search crops, symptoms, diseases…" aria-label="Search disease library"><kbd>⌘ K</kbd></label></div>
       <div class="filter-row"><div class="filter-selects"><label class="select-wrap"><span class="sr-only">Filter by crop</span><select id="crop-filter"><option value="">All crops</option>${catalogueCrops.map((crop) => `<option ${currentFilter.crop === crop ? "selected" : ""} value="${escapeHtml(crop)}">${escapeHtml(crop)}</option>`).join("")}</select></label><label class="select-wrap"><span class="sr-only">Filter by category</span><select id="category-filter"><option value="">All categories</option>${catalogueCategories.map((category) => `<option ${currentFilter.category === category ? "selected" : ""} value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("")}</select></label><label class="select-wrap"><span class="sr-only">Sort alphabetically</span><select id="sort-filter"><option value="az" ${currentFilter.sort === "az" ? "selected" : ""}>A to Z</option><option value="za" ${currentFilter.sort === "za" ? "selected" : ""}>Z to A</option></select></label></div><span class="results-count"><strong>${shown.length}</strong> guides found</span></div>
       <div class="disease-grid library-grid" id="disease-grid">${shown.map(diseaseCard).join("") || `<div class="empty-state"><span>${icon("search")}</span><h3>No matching field guides</h3><p>Try a different search or clear one of the filters.</p><button class="button button-dark" id="clear-filters">Clear filters</button></div>`}</div>
+      ${catalogueError ? `<p class="history-error" role="alert">${escapeHtml(catalogueError)}</p>` : ""}
       <div class="library-disclaimer"><span>${icon("shield")}</span><p><strong>A note on crop health:</strong> Symptoms can have multiple causes and vary by region. This library is for education, not a confirmed diagnosis. For treatment decisions, consult a local agricultural extension service and follow applicable product labels and regulations.</p></div>
     </section>`;
   document.querySelector("#disease-search").addEventListener("input", (event) => {
@@ -335,7 +471,7 @@ function openDiseaseDetails(disease) {
   if (!disease) return;
   modalRoot.innerHTML = `<div class="modal-backdrop" role="presentation"><section class="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <button class="modal-close" type="button" aria-label="Close details">${icon("close")}</button>
-    <div class="detail-cover">${photo(disease.image, `Representative ${disease.crop} crop image`)}<span class="crop-chip">${escapeHtml(disease.crop)}</span><div class="detail-cover-shade"></div><div class="detail-cover-title"><span class="eyebrow">${escapeHtml(disease.category)}</span><h2 id="modal-title">${escapeHtml(disease.name)}</h2></div></div>
+    <div class="detail-cover">${photo(diseaseImage(disease), `Representative image for ${disease.name} on ${disease.crop}`)}<span class="crop-chip">${escapeHtml(disease.crop)}</span><div class="detail-cover-shade"></div><div class="detail-cover-title"><span class="eyebrow">${escapeHtml(disease.category)}</span><h2 id="modal-title">${escapeHtml(disease.name)}</h2></div></div>
     <div class="detail-content"><p class="detail-description">${escapeHtml(disease.description)}</p>
       <div class="detail-facts"><span><small>AFFECTED CROP</small><strong>${escapeHtml(disease.crop)}</strong></span><span><small>CATEGORY</small><strong>${escapeHtml(disease.category)}</strong></span></div>
       <div class="detail-section"><span class="detail-section-number">01</span><div><h3>Symptoms to look for</h3><p>${escapeHtml(disease.symptoms)}</p></div></div>
@@ -372,17 +508,17 @@ function renderDetect() {
           <p class="detect-help">${t("photoHelp")}</p>
           <input type="file" id="image-input" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden>
           <input type="file" id="camera-input" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" capture="environment" hidden>
-          <div class="upload-zone" id="upload-zone" role="group" aria-labelledby="upload-empty">
+          <div class="upload-zone" id="upload-zone" role="group" aria-labelledby="upload-empty" tabindex="0">
             <div class="upload-empty" id="upload-empty"><span class="upload-icon">${icon("upload")}</span><strong>${t("dropPhoto")}</strong><span>${t("or")} <button type="button" class="browse-button" id="browse-image">${t("browse")}</button></span><small>${t("fileLimits")}</small></div>
-            <div class="preview-wrap" id="preview-wrap" hidden><img id="image-preview" alt="Selected crop image preview"><div class="preview-overlay"><span id="file-name"></span><button type="button" id="remove-image" class="remove-image">${icon("close")} Remove image</button></div></div>
+            <div class="preview-wrap" id="preview-wrap" hidden><img id="image-preview" alt="Selected crop image preview"><div class="preview-overlay"><span id="file-name"></span><button type="button" id="remove-image" class="remove-image">${icon("close")} ${t("removeImage")}</button></div></div>
           </div>
           <p class="upload-error" id="upload-error" role="alert"></p>
           <div class="upload-tools"><button type="button" class="button button-outline" id="camera-image">${icon("scan")} ${t("useCamera")}</button><button type="button" class="button button-outline" id="replace-image">${t("replaceImage")}</button></div>
           <div class="form-grid detection-options"><label class="form-field crop-search-field"><span>${t("imagePrompt")}</span><input id="detection-crop" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="crop-suggestions" autocomplete="off" placeholder="${escapeHtml(t("cropSearch"))}" required><div class="crop-suggestions" id="crop-suggestions" role="listbox" hidden></div><small class="crop-search-help" id="crop-search-help" role="status">${t("cropSearchHelp")}</small></label><label class="save-image-option"><input id="save-image" type="checkbox"><span>${t("saveImage")}</span></label></div>
           <div class="crop-disease-guides" id="crop-disease-guides" aria-live="polite"></div>
-          <button type="button" class="button button-dark detect-button" id="detect-image">${t("analyze")} ${icon("arrow")}</button>
+          <button type="button" class="button button-dark detect-button" id="detect-image" disabled>${t("analyze")} ${icon("arrow")}</button>
           <div class="upload-progress" id="upload-progress" hidden><div class="progress-track" id="progress-track" role="progressbar" aria-label="Image upload and analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="progress-value"></span></div><p id="progress-label" role="status" aria-live="polite">${t("uploadProgress")}</p></div>
-          <p class="upload-error model-notice" id="model-notice" role="status" aria-live="polite"></p>
+          <p class="model-notice" id="model-notice" role="status" aria-live="polite"></p>
         </div>
         <div class="detect-card symptoms-card">
           <div class="detect-card-head"><div><span class="eyebrow">${t("symptomStep")}</span><h2>${t("symptomTitle")}</h2></div><span class="step-icon">${icon("leaf")}</span></div>
@@ -393,8 +529,9 @@ function renderDetect() {
           <div class="guidance-results" id="guidance-results" aria-live="polite"></div>
         </div>
       </div>
-      <aside class="detect-aside"><div class="model-status"><span class="status-pulse"></span><div><span class="eyebrow">IMAGE DETECTION</span><strong>Model availability is checked by the API</strong></div></div><div class="aside-divider"></div><h3>No guesswork, no fake results.</h3><p>Detection is enabled only when configured trained weights, their ordered class mapping, and a threshold validated on held-out data are available.</p><div class="status-list"><div><span class="status-check">${icon("check")}</span><span><strong>Secure image validation</strong><small>Type, size and image content checked by Flask</small></span></div><div><span class="status-check">${icon("check")}</span><span><strong>Symptom-based browsing</strong><small>Links to educational disease guides</small></span></div><div><span class="status-pending">—</span><span><strong>Leaf-only verification</strong><small>Requires a dataset/model that includes non-leaf examples</small></span></div></div><div class="aside-callout">${icon("shield")}<p>If symptoms are spreading or unclear, contact a local plant clinic or agricultural extension officer before treating.</p></div></aside>
+      <aside class="detect-aside"><div class="model-status" id="model-status"><span class="status-pulse"></span><div><span class="eyebrow">IMAGE DETECTION</span><strong id="model-status-label">${t("modelStatusChecking")}</strong></div></div><div class="aside-divider"></div><h3>No guesswork, no fake results.</h3><p>Detection is enabled only when configured trained weights, their ordered class mapping, and a threshold validated on held-out data are available.</p><div class="status-list"><div><span class="status-check">${icon("check")}</span><span><strong>Secure image validation</strong><small>Type, size and image content checked by Flask</small></span></div><div><span class="status-check">${icon("check")}</span><span><strong>Symptom-based browsing</strong><small>Links to educational disease guides</small></span></div><div><span class="status-pending">—</span><span><strong>Leaf-only verification</strong><small>Requires a dataset/model that includes non-leaf examples</small></span></div></div><div class="aside-callout">${icon("shield")}<p>If symptoms are spreading or unclear, contact a local plant clinic or agricultural extension officer before treating.</p></div></aside>
     </section>`;
+  updateDetectionModelStatus();
   const input = document.querySelector("#image-input");
   const cameraInput = document.querySelector("#camera-input");
   const zone = document.querySelector("#upload-zone");
@@ -418,6 +555,8 @@ function renderDetect() {
     cropInput.value = crop.name;
     cropInput.dataset.cropId = crop.id;
     cropInput.dataset.cropName = crop.name;
+    cropInput.removeAttribute("aria-invalid");
+    cropHelp.classList.remove("is-error");
     cropHelp.textContent = [crop.scientific_name, crop.category].filter(Boolean).join(" · ");
     hideCropSuggestions();
     const requestId = ++cropGuideRequest;
@@ -477,6 +616,9 @@ function renderDetect() {
     cropSearchRequest += 1;
     cropMatches = [];
     activeCropIndex = -1;
+    cropInput.removeAttribute("aria-invalid");
+    cropHelp.classList.remove("is-error");
+    cropHelp.textContent = t("cropSearchHelp");
     hideCropSuggestions();
     if (cropInput.dataset.cropName !== cropInput.value.trim()) {
       delete cropInput.dataset.cropId;
@@ -543,6 +685,12 @@ function renderDetect() {
   document.querySelector("#replace-image").addEventListener("click", openFilePicker);
   document.querySelector("#camera-image").addEventListener("click", () => { cameraInput.value = ""; cameraInput.click(); });
   zone.addEventListener("click", (event) => { if (!isDetecting && !event.target.closest("button")) input.click(); });
+  zone.addEventListener("keydown", (event) => {
+    if (event.target === zone && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      openFilePicker();
+    }
+  });
   input.addEventListener("change", () => selectFile(input.files[0]));
   cameraInput.addEventListener("change", () => selectFile(cameraInput.files[0]));
   ["dragenter", "dragover"].forEach((type) => zone.addEventListener(type, (event) => { event.preventDefault(); zone.classList.add("is-dragging"); }));
@@ -570,7 +718,16 @@ function renderDetect() {
       return;
     }
     if (!crop) {
-      error.textContent = t("missingCrop");
+      cropInput.setAttribute("aria-invalid", "true");
+      cropHelp.classList.add("is-error");
+      cropHelp.textContent = t("missingCrop");
+      cropInput.focus();
+      return;
+    }
+    if (!cropInput.dataset.cropId || cropInput.dataset.cropName !== crop) {
+      cropInput.setAttribute("aria-invalid", "true");
+      cropHelp.classList.add("is-error");
+      cropHelp.textContent = t("unsupportedCropSelection");
       cropInput.focus();
       return;
     }
@@ -591,6 +748,7 @@ function renderDetect() {
       if (control) control.disabled = true;
     });
     progress.hidden = false;
+    document.querySelector("#progress-track").classList.remove("is-indeterminate");
     progressValue.style.width = "0%";
     progressLabel.textContent = t("uploadProgress");
     const xhr = new XMLHttpRequest();
@@ -746,16 +904,24 @@ function observeReveals() {
 }
 
 function navigate() {
-  const [route, detail] = location.hash.replace(/^#/, "").split("/");
-  const current = ["dashboard", "home", "detect", "library", "history", "about"].includes(route) ? route : "dashboard";
+  const [hashRoute, detail] = location.hash.replace(/^#/, "").split("/");
+  const pathRoutes = {
+    "/": "home", "/dashboard": "dashboard", "/about": "about", "/services": "services",
+    "/detect": "detect", "/pest-detection": "pest", "/weather": "weather",
+    "/crop-guidance": "guidance", "/history": "history", "/contact": "contact",
+    "/login": "login", "/register": "register"
+  };
+  const route = location.hash ? hashRoute : (pathRoutes[location.pathname.replace(/\/+$/, "") || "/"] || "home");
+  const current = ["dashboard", "home", "detect", "library", "history", "about", "services", "pest", "weather", "guidance", "contact", "login", "register"].includes(route) ? route : "home";
+  const activeRoute = current === "library" ? "guidance" : current;
   document.documentElement.lang = language === "ta" ? "ta" : "en";
   document.querySelectorAll(".main-nav [data-route]").forEach((link) => {
     link.textContent = t(link.dataset.route);
-    link.classList.toggle("active", link.dataset.route === current);
-    if (link.dataset.route === current) link.setAttribute("aria-current", "page");
+    link.classList.toggle("active", link.dataset.route === activeRoute);
+    if (link.dataset.route === activeRoute) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
-  document.querySelector("#language-select").value = language;
+  document.querySelectorAll(".language-select").forEach((select) => { select.value = language; });
   nav.classList.remove("is-open");
   menuToggle.setAttribute("aria-expanded", "false");
   menuToggle.setAttribute("aria-label", "Open navigation");
@@ -763,13 +929,18 @@ function navigate() {
   if (current === "home") renderHome();
   if (current === "detect") renderDetect();
   if (current === "history") renderHistory();
-  if (current === "library") {
+  if (current === "guidance" || current === "library") {
     if (detail) {
       renderLibrary();
       openDiseaseDetails(catalogue.find((item) => item.id === detail));
     } else renderLibrary();
   }
   if (current === "about") renderAbout();
+  if (current === "services") renderServices();
+  if (current === "pest") renderPestStatus();
+  if (current === "weather") renderWeather();
+  if (current === "contact") renderContact();
+  if (current === "login" || current === "register") renderAccountNotice();
   window.scrollTo({ top: 0, behavior: "auto" });
 }
 
@@ -779,11 +950,12 @@ menuToggle.addEventListener("click", () => {
   menuToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
 });
 window.addEventListener("hashchange", navigate);
-document.querySelector("#language-select").addEventListener("change", (event) => {
+window.addEventListener("popstate", navigate);
+document.querySelectorAll(".language-select").forEach((select) => select.addEventListener("change", (event) => {
   language = event.target.value === "ta" ? "ta" : "en";
   localStorage.setItem("agrocare-language", language);
   navigate();
-});
+}));
 window.addEventListener("scroll", () => document.querySelector(".back-top").classList.toggle("is-visible", window.scrollY > 560), { passive: true });
 document.querySelector(".back-top").addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
 document.querySelector("#year").textContent = new Date().getFullYear();
@@ -797,34 +969,48 @@ document.addEventListener("keydown", (event) => {
 
 async function loadDatabaseCatalogue() {
   try {
-    const response = await fetch("/api/diseases");
-    if (!response.ok) return;
-    const payload = await response.json();
-    const backendDiseases = (payload.diseases || []).map((disease) => ({
-      ...disease,
-      image: disease.image || fallbackImage
-    }));
-    const merged = [...diseases];
-    backendDiseases.forEach((disease) => {
-      if (!merged.some((item) => item.id === disease.id)) merged.push(disease);
-    });
-    catalogue = merged;
-    catalogueCrops = [...new Set(catalogue.map((disease) => disease.crop))].sort((a, b) => a.localeCompare(b));
-    catalogueCategories = [...new Set(catalogue.map((disease) => disease.category))].sort((a, b) => a.localeCompare(b));
-    if (location.hash.startsWith("#library")) renderLibrary();
-    if (location.hash === "#detect") {
-      const cropSelect = document.querySelector("#symptom-crop");
-      if (cropSelect) {
-        const selectedCrop = cropSelect.value;
-        cropSelect.innerHTML = `<option value="">${t("chooseCrop")}</option>${catalogueCrops.map((crop) => `<option value="${escapeHtml(crop)}">${escapeHtml(crop)}</option>`).join("")}`;
-        cropSelect.value = selectedCrop;
-      }
+    const [diseaseResponse, cropResponse] = await Promise.all([fetch("/api/diseases"), fetch("/api/crops")]);
+    if (!diseaseResponse.ok || !cropResponse.ok) {
+      throw new Error("The supported crop catalogue could not be loaded.");
     }
+    const [diseasePayload, cropPayload] = await Promise.all([
+      diseaseResponse.json(),
+      cropResponse.json()
+    ]);
+    catalogue = (diseasePayload.diseases || []).map((disease) => ({
+      ...disease
+    }));
+    catalogueCrops = (cropPayload.crops || []).map((crop) => crop.name).sort((a, b) => a.localeCompare(b));
+    catalogueCategories = [...new Set(catalogue.map((disease) => disease.category))].sort((a, b) => a.localeCompare(b));
+    catalogueError = "";
+  } catch (error) {
+    catalogue = [];
+    catalogueCrops = [];
+    catalogueCategories = [];
+    catalogueError = error.message || "The supported crop catalogue could not be loaded.";
+  }
+  catalogueLoaded = true;
+  try {
+    const healthResponse = await fetch("/api/health");
+    const healthPayload = healthResponse.ok ? await healthResponse.json() : null;
+    modelStatus = healthPayload?.model || { status: "unavailable", message: "Model status is unavailable." };
   } catch {
-    catalogue = diseases;
+    modelStatus = { status: "unavailable", message: "Model status could not be loaded." };
+  }
+  updateDetectionModelStatus();
+  updateHomepageCatalogue();
+  const cropSelect = document.querySelector("#symptom-crop");
+  if (cropSelect) {
+    const selectedCrop = cropSelect.value;
+    cropSelect.innerHTML = `<option value="">${t("chooseCrop")}</option>${catalogueCrops.map((crop) => `<option value="${escapeHtml(crop)}">${escapeHtml(crop)}</option>`).join("")}`;
+    cropSelect.value = selectedCrop;
+  }
+  if (location.hash.startsWith("#library") || location.pathname === "/crop-guidance") {
+    renderLibrary();
+  } else if (location.pathname === "/" && !location.hash) {
+    renderHome();
   }
 }
 
+navigate();
 loadDatabaseCatalogue();
-if (!location.hash) location.hash = "#dashboard";
-else navigate();

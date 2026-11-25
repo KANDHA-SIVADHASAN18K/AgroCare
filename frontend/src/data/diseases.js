@@ -111,3 +111,4 @@ export const diseases = records.map(([id, name, crop, category, symptoms, causes
 export const categories = ["Fungal disease", "Bacterial disease", "Viral disease", "Pest infestation", "Other crop disorder", "Fungal-like disease"];
 export const crops = [...new Set(diseases.map((disease) => disease.crop))].sort((a, b) => a.localeCompare(b));
 export const fallbackImage = "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1000&q=80";
+export const cropImageFor = (crop) => cropImages[crop] || fallbackImage;

@@ -2,3 +2,5 @@
 # your Python, operating system, and CUDA version at https://pytorch.org/get-started/locally/
 torch>=2.2,<3.0
 torchvision>=0.17,<1.0
+matplotlib>=3.8,<4.0
+scikit-learn>=1.4,<2.0

@@ -115,5 +115,14 @@
     "aliases": ["Common sunflower"],
     "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
     "source_url": "https://powo.science.kew.org/results?q=Helianthus%20annuus"
+  },
+  {
+    "id": "wheat",
+    "name": "Wheat",
+    "scientific_name": "Triticum aestivum",
+    "category": "Cereal crop",
+    "aliases": ["Bread wheat", "Common wheat"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Triticum%20aestivum"
   }
 ]
