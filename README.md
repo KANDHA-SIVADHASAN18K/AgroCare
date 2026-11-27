@@ -2,7 +2,7 @@
 
 AgroCare is a responsive crop-health education app built with the existing HTML/CSS/JavaScript frontend, Flask API and SQLite catalogue. It includes searchable crop guides, symptom guidance, secure leaf-image upload, detection history, a dashboard and a configurable PyTorch MobileNetV2 inference integration.
 
-**AI detection is disabled until you supply trained weights, an exact class mapping and a confidence threshold calibrated on held-out validation data.** No model or training dataset is included in this repository. Without a usable model, the API reports that detection is unavailable and does not invent a disease or confidence score.
+**AI detection is enabled only after a real model has been trained locally.** Use the dataset and training commands below to acquire PlantVillage, prepare separate splits and train the existing PyTorch MobileNetV2 integration. Until the resulting weights and validation-derived configuration exist, the API reports that detection is unavailable and never invents a prediction. Dataset files, trained weights and generated metrics are excluded from Git.
 
 AgroCare is educational, not a confirmed field diagnosis. Similar symptoms can have different causes. For treatment decisions, consult a local agricultural extension service and follow applicable regulations. This app does not recommend pesticide products or dosages.
 
@@ -12,8 +12,8 @@ AgroCare is educational, not a confirmed field diagnosis. Similar symptoms can h
 - `backend/app.py` serves the frontend and JSON endpoints using Flask.
 - `database/agrocare.db` is the persistent SQLite catalogue; the crop and disease seed files are imported non-destructively at startup.
 - Existing disease rows are retained; initialization only creates missing tables and adds missing seed rows.
-- `backend/inference.py` loads a user-supplied PyTorch MobileNetV2 state dictionary only when configured.
-- The database currently contains **14 crop/group entries and 24 disease guides**. The frontend now displays the Flask catalogue as its source of truth; older bundled guide records are not treated as supported crop or disease data.
+- `backend/inference.py` loads the trained PyTorch MobileNetV2 checkpoint and its ordered class mapping when the Flask application starts.
+- The database includes the existing crop and disease guides plus PlantVillage crop names needed to select supported model classes. Classes without a matching, sourced disease guide receive cautious generic guidance rather than fabricated disease details.
 - Crop records use scientific names and common aliases where recorded, with botanical references to Kew Plants of the World Online (the pulses group cites FAO). The existing disease seed does not contain per-disease references; the API and UI disclose that gap instead of claiming verification.
 
 ## Crop and disease catalog import
@@ -36,13 +36,17 @@ From the repository folder in VS Code's integrated terminal (`cmd.exe`):
 py -3 -m venv .venv
 .venv\Scripts\activate.bat
 python -m pip install --upgrade pip
-python -m pip install -r backend\requirements.txt
+python -m pip install -r requirements.txt
+python scripts\download_datasets.py --dataset plantvillage --dataset plantdoc
+python scripts\validate_datasets.py datasets\plantvillage\raw\raw\color --output datasets\plantvillage\source-validation.json
+python scripts\prepare_datasets.py
+python scripts\train_disease_model.py --data-dir datasets\plantvillage --epochs 10 --batch-size 32
 python backend\app.py
 ```
 
 Open **http://127.0.0.1:5000**. Keep the terminal open while using AgroCare; press `Ctrl+C` to stop the server. If the Python launcher is unavailable, replace `py -3` with `python`.
 
-The base install includes Flask, Pillow for image decoding/verification, and ReportLab for PDF reports. The app binds to `127.0.0.1` by default and does not enable Flask debug mode. Optional environment variables:
+The root `requirements.txt` includes the Flask app and the existing PyTorch MobileNetV2 training/inference dependencies. The app binds to `127.0.0.1` by default and does not enable Flask debug mode. Optional environment variables:
 
 ```bat
 set AGROCARE_MODEL_DIR=C:\path\to\agrocare-model
@@ -56,65 +60,17 @@ Run the included launcher with:
 run_agrocare.bat
 ```
 
-## Add a trained model
+## Dataset, model training and results
 
-The model files are deliberately not committed. Use a trained, evaluated **PyTorch MobileNetV2 classifier** with:
+The local source, licence notes, download fallback and validation procedure are documented in [docs/DATASET_DOCUMENTATION.md](docs/DATASET_DOCUMENTATION.md). PlantVillage images are not committed. The source repository reports 54,306 images; use the local validation and split manifests for actual readable image counts.
 
-1. A state dictionary whose output layer has exactly the same number/order of classes as the mapping.
-2. `model_config.json` and `class_names.json` in one model directory (default: `backend/models/`; override with `AGROCARE_MODEL_DIR`).
-3. The exact preprocessing used for training: RGB image, resize to the configured square dimensions, convert to tensor, then normalize with the configured channel means and standard deviations.
-4. Disease classes mapped to existing SQLite disease IDs. A healthy class has `"healthy": true` and a null `disease_id`.
-5. A confidence threshold calibrated on held-out data using the same crop-scoped class probabilities used at inference, with a note documenting that validation. Do not copy a threshold from an unrelated model or dataset.
+The existing model architecture is **PyTorch MobileNetV2** rather than TensorFlow/Keras; it is retained because the Flask inference adapter already uses PyTorch. Training uses torchvision ImageNet weights, image augmentation, early stopping, fine-tuning of the final feature blocks and a validation-calibrated confidence threshold. It evaluates the independent test split and writes:
 
-Copy the templates `backend/model_config.example.json` and `backend/class_names.example.json` into the model directory as `model_config.json` and `class_names.json`, then replace every example value. The included mapping is only a format example, not a trained class list. Keep the class order identical to the model's training output. Configure a model-specific image size and normalization; the ImageNet values in the template are only a common starting point, not proof that they match your training pipeline.
+- `backend\models\model.pth`, `class_names.json` and `model_config.json`
+- `training_results\accuracy.png`, `loss.png` and `confusion_matrix.png`
+- `training_results\evaluation_report.txt`, `evaluation_report.json` and `training_history.json`
 
-Install the optional inference runtime in the same virtual environment. For Windows CPU or CUDA, first select a compatible `torch` / `torchvision` wheel pair at https://pytorch.org/get-started/locally/; then either install that pair as directed or run:
-
-```bat
-python -m pip install -r backend\requirements-model.txt
-```
-
-The classifier can only recognize classes represented in its training data. Rejecting non-leaf photos and unsupported crops reliably requires suitable negative/non-leaf examples and validation in the trained model; an ordinary leaf disease classifier cannot guarantee this. Model health is reported as `not_configured` or `unavailable` until all files and inference dependencies are usable.
-
-### Example configuration format
-
-`model_config.json`:
-
-```json
-{
-  "architecture": "mobilenet_v2",
-  "weights_file": "model.pth",
-  "class_names_file": "class_names.json",
-  "image_size": 224,
-  "mean": [0.485, 0.456, 0.406],
-  "std": [0.229, 0.224, 0.225],
-  "confidence_threshold": null,
-  "threshold_validation": "Replace with held-out validation/calibration details"
-}
-```
-
-The null threshold above is a format placeholder only; replace it with a value selected using your own validation set. The API refuses null or out-of-range thresholds and requires a validation note.
-
-`class_names.json` is an ordered JSON list. Each disease entry must use a disease ID that exists in `GET /api/diseases`:
-
-```json
-[
-  {
-    "name": "Mango___Anthracnose",
-    "crop": "Mango",
-    "disease_id": "mango-anthracnose",
-    "healthy": false
-  },
-  {
-    "name": "Mango___healthy",
-    "crop": "Mango",
-    "disease_id": null,
-    "healthy": true
-  }
-]
-```
-
-Create `model.pth` from the state dictionary for the same MobileNetV2 architecture and ordered classes. The loader uses CPU inference and strict state-dictionary matching; no weights are downloaded automatically.
+These are local generated files. **Do not report model accuracy unless training actually completed and the local test report exists.** See [docs/MODEL_DOCUMENTATION.md](docs/MODEL_DOCUMENTATION.md) for retraining, CPU/GPU, class mappings and calibration details. The model recognizes only the dataset classes. It cannot reliably reject unrelated photos without suitable negative examples and validation. When a predicted class has no curated disease guide in the database, AgroCare states that limitation and returns general safety guidance.
 
 ## Run and test
 
@@ -131,7 +87,7 @@ Run the focused automated backend suite from the repository root:
 python -m unittest discover -s backend\tests -v
 ```
 
-These tests verify upload validation, unavailable-model behavior, database/history/dashboard handling, uncertainty threshold handling, and deletion. The API success-path tests use a test-only mocked inference adapter to validate persistence and response wiring; they do **not** validate a trained model. Genuine model accuracy/inference remains unverified until real weights and validation data are supplied.
+These tests verify upload validation, unavailable-model behavior, database/history/dashboard handling, uncertainty threshold handling, generic guidance for unmapped model classes, dataset image validation, exact-duplicate exclusion, leaf-group split integrity, confidence-threshold fallback and deletion. The API success-path tests use a test-only mocked inference adapter to validate persistence and response wiring; they do **not** validate model accuracy. Use the local test evaluation report for measured model metrics after training.
 
 ## API
 
@@ -169,8 +125,8 @@ Current health response when model files have not been added:
   "database": {
     "status": "ok",
     "engine": "sqlite",
-    "crop_count": 13,
-    "disease_count": 20
+    "crop_count": 27,
+    "disease_count": 24
   },
   "model": {
     "status": "not_configured",
@@ -193,7 +149,7 @@ Content-Type: application/json
 }
 ```
 
-An image request without a usable model returns HTTP `503` with an `error` code and a clear message; it does not save a result. A successful response contains the actual model's `detection_id`, `crop`, `predicted_disease`, `status` (`healthy`, `diseased` or `uncertain`), `confidence`, `confidence_threshold`, `top_predictions`, matching `disease_info` where applicable, and an `image_url` only when the image was explicitly saved. No confidence values are supplied in this documentation because no real model has been tested.
+An image request without a usable model returns HTTP `503` with an `error` code and a clear message; it does not save a result. A successful response contains the actual model's `detection_id`, `crop`, `predicted_disease`, `status` (`healthy`, `diseased` or `uncertain`), `confidence`, `confidence_threshold`, `top_predictions`, catalogue guidance when available, and an `image_url` only when the image was explicitly saved. Confidence is not a calibrated probability of field diagnosis.
 
 ## Dashboard, history, language and privacy
 

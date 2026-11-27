@@ -124,5 +124,122 @@
     "aliases": ["Bread wheat", "Common wheat"],
     "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
     "source_url": "https://powo.science.kew.org/results?q=Triticum%20aestivum"
+  },
+  {
+    "id": "apple",
+    "name": "Apple",
+    "scientific_name": "Malus domestica",
+    "category": "Fruit crop",
+    "aliases": ["Domestic apple"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Malus%20domestica"
+  },
+  {
+    "id": "blueberry",
+    "name": "Blueberry",
+    "scientific_name": "Vaccinium corymbosum",
+    "category": "Fruit crop",
+    "aliases": ["Highbush blueberry"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Vaccinium%20corymbosum"
+  },
+  {
+    "id": "cherry",
+    "name": "Cherry",
+    "scientific_name": "Prunus avium",
+    "category": "Fruit crop",
+    "aliases": ["Sweet cherry", "Sour cherry"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Prunus%20avium"
+  },
+  {
+    "id": "corn",
+    "name": "Corn",
+    "scientific_name": "Zea mays",
+    "category": "Cereal crop",
+    "aliases": ["Maize", "Sweet corn"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Zea%20mays"
+  },
+  {
+    "id": "grape",
+    "name": "Grape",
+    "scientific_name": "Vitis vinifera",
+    "category": "Fruit crop",
+    "aliases": ["Grapes", "Wine grape"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Vitis%20vinifera"
+  },
+  {
+    "id": "orange",
+    "name": "Orange",
+    "scientific_name": "Citrus × sinensis",
+    "category": "Fruit crop",
+    "aliases": ["Sweet orange"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Citrus%20sinensis"
+  },
+  {
+    "id": "peach",
+    "name": "Peach",
+    "scientific_name": "Prunus persica",
+    "category": "Fruit crop",
+    "aliases": ["Common peach"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Prunus%20persica"
+  },
+  {
+    "id": "bell-pepper",
+    "name": "Bell Pepper",
+    "scientific_name": "Capsicum annuum",
+    "category": "Vegetable",
+    "aliases": ["Pepper", "Sweet pepper", "Capsicum"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Capsicum%20annuum"
+  },
+  {
+    "id": "potato",
+    "name": "Potato",
+    "scientific_name": "Solanum tuberosum",
+    "category": "Tuber crop",
+    "aliases": ["Irish potato"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Solanum%20tuberosum"
+  },
+  {
+    "id": "raspberry",
+    "name": "Raspberry",
+    "scientific_name": "Rubus idaeus",
+    "category": "Fruit crop",
+    "aliases": ["Red raspberry"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Rubus%20idaeus"
+  },
+  {
+    "id": "squash",
+    "name": "Squash",
+    "scientific_name": "Cucurbita pepo",
+    "category": "Vegetable",
+    "aliases": ["Summer squash", "Zucchini"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Cucurbita%20pepo"
+  },
+  {
+    "id": "strawberry",
+    "name": "Strawberry",
+    "scientific_name": "Fragaria × ananassa",
+    "category": "Fruit crop",
+    "aliases": ["Garden strawberry"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Fragaria%20ananassa"
+  },
+  {
+    "id": "tomato",
+    "name": "Tomato",
+    "scientific_name": "Solanum lycopersicum",
+    "category": "Vegetable",
+    "aliases": ["Garden tomato"],
+    "source": "Plants of the World Online, Royal Botanic Gardens, Kew",
+    "source_url": "https://powo.science.kew.org/results?q=Solanum%20lycopersicum"
   }
 ]

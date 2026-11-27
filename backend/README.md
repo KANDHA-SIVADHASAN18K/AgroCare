@@ -9,7 +9,9 @@ python -m pip install -r backend\requirements.txt
 python backend\app.py
 ```
 
-For inference, install a compatible `torch` / `torchvision` pair using the PyTorch Windows selector or `backend\requirements-model.txt`. Configure `model_config.json` and the ordered `class_names.json` in `backend\models\`, or set `AGROCARE_MODEL_DIR`. Output classes are scoped to the selected crop; calibrate the confidence threshold with crop-scoped class probabilities on held-out data. No model weights or training dataset are included, so image detection remains unavailable until those are supplied and validated.
+Train the local MobileNetV2 model from the project root using the instructions in `docs\MODEL_DOCUMENTATION.md`. The training script writes `backend\models\model.pth`, `class_names.json` and `model_config.json`, plus held-out metrics in `training_results\`. Images and weights are ignored by Git. At startup Flask loads and validates the configured model; without a usable checkpoint it remains available but reports `model_unavailable` rather than returning a fabricated result. Crop-scoped confidence is calibrated on the held-out validation split.
+
+The root `requirements.txt` installs the compatible backend and existing PyTorch training/inference dependencies. If the selected Windows CPU or CUDA `torch` / `torchvision` wheels are unavailable from pip, choose the compatible pair using the official PyTorch selector, then install the remaining entries from `backend\requirements-model.txt`.
 
 The database currently has 13 crop/group entries and 20 disease guides. Add sourced records with `python database\import_data.py --crops C:\data\crops.json --diseases C:\data\diseases.json`. See `database\README.md` for the JSON shape and current citation limitations.
 

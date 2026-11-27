@@ -14,6 +14,10 @@ database/*.db
 database/*.sqlite
 database/*.sqlite3
 
+# Local datasets, prepared image splits and generated evaluation artifacts
+/datasets/
+/training_results/
+
 # Local model weights and opt-in saved detection images
 backend/models/
 backend/uploads/

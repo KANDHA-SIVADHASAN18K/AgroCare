@@ -410,6 +410,51 @@ def resolve_crop(connection, value):
     ).fetchone()
 
 
+def model_class_guidance(predicted):
+    class_name = predicted["name"]
+    return {
+        "id": None,
+        "name": class_name,
+        "crop": predicted["crop"],
+        "scientificName": None,
+        "visualSymptoms": (
+            f"The image model matched this image to the “{class_name}” class. "
+            "The class label is not a verified symptom description or laboratory diagnosis."
+        ),
+        "category": "Model class; no matching curated disease guide",
+        "symptoms": (
+            "Visual signs and causes have not been independently documented for this model class "
+            "in the AgroCare guide catalogue."
+        ),
+        "causes": "A photograph cannot confirm the causal organism or rule out non-disease stress.",
+        "conditions": "No class-specific environmental conditions are supplied.",
+        "prevention": [
+            "Use clean planting material and locally recommended resistant varieties where available.",
+            "Scout plants regularly and avoid spreading potentially infected plant material between fields.",
+            "Ask a local agricultural extension service to confirm the cause before taking action.",
+        ],
+        "management": [
+            "Treat this model result as a lead for inspection, not a diagnosis.",
+            "Compare symptoms across the plant and field and seek local expert confirmation.",
+            "Do not apply pesticides based only on this image prediction; follow local guidance and product labels.",
+        ],
+        "symptomTags": [],
+        "ipm": [
+            "Combine regular scouting, field sanitation and locally appropriate crop-management practices.",
+            "Use a plant clinic or extension service when the problem is spreading or uncertain.",
+        ],
+        "description": (
+            f"The classifier selected “{class_name}”; AgroCare has no sourced, disease-specific guide "
+            "for this class."
+        ),
+        "image": None,
+        "source": "No corresponding curated disease entry is available in the AgroCare catalogue.",
+        "crops": [predicted["crop"]],
+        "relatedCrops": [],
+        "references": [],
+    }
+
+
 def create_app(test_config=None):
     app = Flask(__name__, static_folder=None)
     app.config.from_mapping(
@@ -424,6 +469,9 @@ def create_app(test_config=None):
         app.config.update(test_config)
     CORS(app)
     init_db(app.config["DATABASE"], app.config["SEED_FILE"])
+    model_status = model_health(app.config["MODEL_DIR"])
+    if model_status["status"] != "ready":
+        LOGGER.info("Crop-disease model startup status: %s", model_status["status"])
 
     @app.errorhandler(RequestEntityTooLarge)
     def too_large(error):
@@ -794,28 +842,32 @@ def create_app(test_config=None):
         candidate_name = "Healthy" if predicted["healthy"] else predicted["name"]
         display_name = candidate_name
         if not predicted["healthy"]:
-            with get_db(app.config["DATABASE"]) as connection:
-                disease = connection.execute(
-                    """
-                    SELECT d.* FROM diseases d
-                    JOIN crop_diseases cd ON cd.disease_id = d.id
-                    JOIN crops c ON c.id = cd.crop_id
-                    WHERE d.id = ? AND c.id = ?
-                    """,
-                    (predicted.get("disease_id"), crop_record["id"]),
-                ).fetchone()
-            if disease is None:
-                LOGGER.error("Model class has no disease record associated with the selected crop")
-                return jsonify(
-                    {
-                        "error": "model_mapping_invalid",
-                        "message": "The model prediction has no disease record associated with the selected crop.",
-                    }
-                ), 503
-            with get_db(app.config["DATABASE"]) as connection:
-                disease_info = disease_row(disease, connection)
-            display_name = disease_info["name"]
-            candidate_name = display_name
+            disease_id = predicted.get("disease_id")
+            if disease_id:
+                with get_db(app.config["DATABASE"]) as connection:
+                    disease = connection.execute(
+                        """
+                        SELECT d.* FROM diseases d
+                        JOIN crop_diseases cd ON cd.disease_id = d.id
+                        JOIN crops c ON c.id = cd.crop_id
+                        WHERE d.id = ? AND c.id = ?
+                        """,
+                        (disease_id, crop_record["id"]),
+                    ).fetchone()
+                if disease is None:
+                    LOGGER.error("Model class has no disease record associated with the selected crop")
+                    return jsonify(
+                        {
+                            "error": "model_mapping_invalid",
+                            "message": "The model prediction has no disease record associated with the selected crop.",
+                        }
+                    ), 503
+                with get_db(app.config["DATABASE"]) as connection:
+                    disease_info = disease_row(disease, connection)
+                display_name = disease_info["name"]
+                candidate_name = display_name
+            else:
+                disease_info = model_class_guidance(predicted)
         if uncertain:
             display_name = "Unable to identify"
 

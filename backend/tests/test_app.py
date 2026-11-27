@@ -8,6 +8,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from backend import app as app_module
+from backend.inference import _read_model_files
 
 
 def png_bytes():
@@ -74,7 +75,7 @@ class AgroCareApiTests(unittest.TestCase):
         payload = response.get_json()
         self.assertEqual(response.status_code, 200)
         self.assertEqual(payload["database"]["disease_count"], 24)
-        self.assertEqual(payload["database"]["crop_count"], 14)
+        self.assertEqual(payload["database"]["crop_count"], 27)
         self.assertEqual(payload["model"]["status"], "not_configured")
 
     def test_health_reports_database_connection_failure(self):
@@ -350,6 +351,60 @@ class AgroCareApiTests(unittest.TestCase):
             response = self.post_image(crop="Banana")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.get_json()["error"], "model_mapping_invalid")
+
+    def test_model_class_without_curated_guide_returns_advisory_guidance(self):
+        prediction = {
+            "crop": "Tomato",
+            "predicted": {
+                "name": "Tomato - Bacterial spot",
+                "crop": "Tomato",
+                "disease_id": None,
+                "healthy": False,
+                "confidence": 0.91,
+            },
+            "top_predictions": [],
+            "confidence_threshold": 0.8,
+        }
+        with patch.object(app_module, "predict_image", return_value=prediction):
+            response = self.post_image(crop="Tomato")
+        payload = response.get_json()
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(payload["predicted_disease"], "Tomato - Bacterial spot")
+        self.assertIn("not a verified symptom description", payload["disease_info"]["visualSymptoms"])
+        self.assertTrue(payload["disease_info"]["management"])
+
+    def test_model_mapping_can_include_classes_without_catalogue_disease_ids(self):
+        model_dir = Path(self.temporary_directory.name) / "model-mapping"
+        model_dir.mkdir()
+        (model_dir / "model.pth").write_bytes(b"checkpoint")
+        (model_dir / "model_config.json").write_text(
+            json.dumps(
+                {
+                    "architecture": "mobilenet_v2",
+                    "weights_file": "model.pth",
+                    "class_names_file": "class_names.json",
+                    "confidence_threshold": 0.8,
+                    "threshold_validation": "validated on held-out data",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (model_dir / "class_names.json").write_text(
+            json.dumps(
+                [
+                    {
+                        "name": "Tomato - Bacterial spot",
+                        "crop": "Tomato",
+                        "disease_id": None,
+                        "healthy": False,
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        model_files = _read_model_files(model_dir)
+        self.assertEqual(model_files[2][0]["crop"], "Tomato")
+        self.assertIsNone(model_files[2][0]["disease_id"])
 
     def test_disease_record_exposes_missing_source_metadata_instead_of_fabricating_it(self):
         detail = self.client.get("/api/diseases/mango-anthracnose").get_json()

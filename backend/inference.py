@@ -73,8 +73,12 @@ def _read_model_files(model_dir):
             raise ModelUnavailableError("The model class names must be non-empty and unique.")
         if not isinstance(crop, str) or not crop.strip():
             raise ModelUnavailableError("Each model class must specify its crop.")
-        if not isinstance(healthy, bool) or (not healthy and not label.get("disease_id")):
-            raise ModelUnavailableError("Disease classes must map to a catalogue disease ID.")
+        disease_id = label.get("disease_id")
+        if (
+            not isinstance(healthy, bool)
+            or (disease_id is not None and (not isinstance(disease_id, str) or not disease_id.strip()))
+        ):
+            raise ModelUnavailableError("The model class mapping contains invalid disease metadata.")
         names.add(name)
 
     image_size = config.get("image_size", 224)
@@ -173,7 +177,7 @@ class MobileNetV2Predictor:
                 label = self.classes[index]
                 predictions.append(
                     {
-                        "name": label["name"],
+                        "name": label.get("disease_name", label["name"]),
                         "crop": label["crop"],
                         "disease_id": label.get("disease_id"),
                         "healthy": label.get("healthy", False),
